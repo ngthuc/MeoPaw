@@ -311,3 +311,5 @@ a{color:var(--accent)}
   .app:not([data-side=open]) #side{box-shadow:none}
   .llist{border-right:0;border-bottom:1px solid var(--line)}
 }
+
+.ldetail>*{flex-shrink:0}

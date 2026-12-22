@@ -34,7 +34,7 @@ export async function createApp(opts) {
   const scheduler = new Scheduler({ store, runner, concurrency: opts.concurrency });
   const claudeDir = opts.claudeDir || defaultClaudeDir();
   const sdkFns = opts.mock ? {} : await import('@anthropic-ai/claude-agent-sdk').then((m) => ({ listSessions: m.listSessions, getSessionMessages: m.getSessionMessages })).catch(() => ({}));
-  const local = new LocalClaude({ dir: claudeDir, ...sdkFns, ...(opts.localDeps || {}), isOwn: (id) => store.state.agents.some((a) => a.sessionId === id) });
+  const local = new LocalClaude({ dir: claudeDir, ...sdkFns, ...(opts.localDeps || {}), isOwn: (id) => store.state.agents.some((a) => a.sessionId === id), hide: (cwd) => sameDir(cwd, path.join(opts.dataDir, 'bridge')) });
   const bridge = new Bridge({ store, dataDir: opts.dataDir, mock: !!opts.mock, engine: opts.bridgeEngine || (opts.mock ? mockEngine : sdkEngine) });
   const hooks = new HookHub({ store, token: loadHookToken(opts.dataDir), hasViewers: () => clients.size > 0, holdMs: opts.hookHoldMs });
   const terms = new Terminals({ store, claudeBin: opts.claudeBin, load: opts.loadPty });
@@ -407,6 +407,12 @@ export async function createApp(opts) {
       await new Promise((r) => server.close(r));
     }
   };
+}
+
+// The bridge sessions MeoPaw opens run in this folder; they are plumbing, not sessions to show.
+function sameDir(a, b) {
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+  return !!a && real(a) === real(b);
 }
 
 function newAgent(b, opts) {
