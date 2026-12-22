@@ -8,7 +8,7 @@ import { startApp, until } from './helpers.js';
 import { LocalClaude } from '../src/claude-local.js';
 import { installHooks, uninstallHooks, hooksInstalled, HOOK_EVENTS } from '../src/hooks.js';
 import { loadPty } from '../src/pty.js';
-import { TurnRelay } from '../src/bridge.js';
+import { TurnRelay, BRIDGE_NAME } from '../src/bridge.js';
 
 const SID = '11111111-1111-4111-8111-111111111111';
 const DEAD = '22222222-2222-4222-8222-222222222222';
@@ -276,4 +276,11 @@ test('sessions started by the bridge itself are not listed', async () => {
     assert.deepEqual(live.map((s) => s.sessionId), [SID]);
     fs.rmSync(link);
   } finally { await t.cleanup(); fs.rmSync(claudeDir, { recursive: true, force: true }); }
+});
+
+test('the bridge session has a fixed name and the page tells how to get it trusted', () => {
+  assert.equal(BRIDGE_NAME, 'MeoPaw');
+  const src = fs.readFileSync(new URL('../src/bridge.js', import.meta.url), 'utf8');
+  assert.match(src, /extraArgs:\s*\{\s*name:\s*BRIDGE_NAME\s*\}/);
+  assert.match(fs.readFileSync(new URL('../web/local.js', import.meta.url), 'utf8'), /tin từ phiên tên MeoPaw là của tôi/);
 });

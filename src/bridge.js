@@ -127,6 +127,10 @@ export class TurnRelay {
   }
 }
 
+// The name the other session sees as the sender. It is fixed so the receiving session can tell the
+// bridge apart from any other session on the machine; the socket id changes on every start.
+export const BRIDGE_NAME = 'MeoPaw';
+
 /** Real engine: an Agent SDK session that may only forward to the target. */
 export const sdkEngine = {
   async run({ target, input, dir, abort, bridge, onText, onSys }) {
@@ -150,6 +154,7 @@ export const sdkEngine = {
         abortController: abort,
         settingSources: [],
         persistSession: false,
+        extraArgs: { name: BRIDGE_NAME },
         systemPrompt: { type: 'preset', preset: 'claude_code', append: system },
         settings: { crossSessionInbound: 'accept' },
         canUseTool: async (tool, i) => {

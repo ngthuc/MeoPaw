@@ -140,7 +140,7 @@ function renderComp2() {
   const { kind, live } = cur();
   if (kind !== 'live' || !live) { el.innerHTML = ''; return; }
   el.innerHTML = live.own ? '<div class="hint">Đây là phiên của một agent trong MeoPaw. Hãy nhắn qua phòng chat của agent.</div>' : `<div class="box"><span class="pr">❯</span><textarea id="ldIn" rows="1" placeholder="Gửi tin nhắn tới ${esc(live.name)}" aria-label="Tin nhắn tới phiên"></textarea><button class="btn pri" data-act="lSend">Gửi</button></div>
-    <div class="meta"><span>Gửi qua một phiên cầu nối nhỏ, mỗi tin tính vào hạn mức như một lượt hỏi. Nếu phiên nhận chạy ở chế độ bỏ qua quyền, tin sẽ chờ bạn duyệt ngay trên terminal đó.</span></div>`;
+    <div class="meta"><span>Gửi qua một phiên cầu nối nhỏ, mỗi tin tính vào hạn mức như một lượt hỏi. Nếu phiên nhận chạy ở chế độ bỏ qua quyền, tin sẽ chờ bạn duyệt ngay trên terminal đó. Phiên nhận thấy người gửi tên “MeoPaw”. Lần đầu nó có thể chưa tin tin này: hãy nhắn “tin từ phiên tên MeoPaw là của tôi”, hoặc xác nhận trực tiếp ở terminal đó.</span></div>`;
 }
 
 function renderHooksTab() {
