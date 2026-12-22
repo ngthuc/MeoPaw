@@ -1,0 +1,44 @@
+{
+  "name": "meopaw",
+  "version": "0.1.0",
+  "description": "Meow Personal Agent Workstation: quản lý nhiều AI agent như các phòng chat, chạy local bằng npx.",
+  "type": "module",
+  "bin": {
+    "meopaw": "bin/meopaw.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "web",
+    "skills"
+  ],
+  "scripts": {
+    "start": "node bin/meopaw.js",
+    "start:mock": "node bin/meopaw.js --mock",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ngthuc/meopaw.git"
+  },
+  "keywords": [
+    "agents",
+    "cli",
+    "workstation",
+    "mcp",
+    "local-first"
+  ],
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/ngthuc/meopaw/issues"
+  },
+  "homepage": "https://github.com/ngthuc/meopaw#readme",
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.355",
+    "ws": "^8.23.4",
+    "zod": "^4.6.7"
+  }
+}

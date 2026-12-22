@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeoPaw</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="app" id="app" data-side="" data-panel="">
+  <aside id="side">
+    <div class="brand"><span class="logo">M</span><b>MeoPaw</b><span class="demo" id="mockTag" style="display:none" title="Chế độ mô phỏng: không gọi Claude">Mô phỏng</span><span class="conn" id="conn"></span></div>
+    <div class="rooms" id="rooms"></div>
+    <div class="sidemeta" id="sidemeta"></div>
+    <div id="apiWarn"></div>
+    <div class="sidefoot">
+      <button class="btn pri" data-act="newAgent">+ Tạo agent</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" data-act="view" data-a="tasks">Tasks</button><button class="btn" data-act="view" data-a="skills">Kho skill</button></div>
+    </div>
+  </aside>
+
+  <main id="main">
+    <section id="chatView">
+      <div class="head" id="head"></div>
+      <div class="log" id="log" role="log" aria-live="polite"></div>
+      <div class="comp" id="comp">
+        <div class="chips" id="chips"></div>
+        <div class="cmds" id="cmds"></div>
+        <div class="box">
+          <button class="btn ghost sm" data-act="attach" title="Tải tệp lên phòng này" aria-label="Tải tệp lên">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.3-8.3"/></svg>
+          </button>
+          <span class="pr" id="pr">❯</span>
+          <textarea id="in" rows="1" aria-label="Nhập tin nhắn"></textarea>
+          <button class="btn danger" id="stop" data-act="stop" style="display:none">Dừng</button>
+          <button class="btn pri" id="send" data-act="send">Gửi</button>
+        </div>
+        <div class="meta"><span id="metaL"></span><span id="metaR"></span></div>
+        <input type="file" id="fileIn" multiple hidden>
+      </div>
+    </section>
+
+    <section id="skillsView">
+      <div class="head">
+        <button class="btn ghost mob" data-act="toggleSide" aria-label="Mở danh sách phòng">Menu</button>
+        <div class="ti"><h2>Kho skill</h2><div class="sub">Mỗi skill là một thư mục <span class="mono">SKILL.md</span> trong thư mục dữ liệu của MeoPaw. Gán skill cho agent để agent dùng.</div></div>
+        <div class="acts"><button class="btn" data-act="view" data-a="chat">Quay lại phòng chat</button></div>
+      </div>
+      <div class="skgrid">
+        <div class="sklist">
+          <div class="top">
+            <input type="text" id="skq" placeholder="Tìm skill…" aria-label="Tìm skill">
+            <div class="row2"><button class="btn pri" data-act="skNew">+ Skill mới</button><button class="btn" data-act="skImport">Nhập .md</button></div>
+            <input type="file" id="skFile" accept=".md,.txt" hidden>
+          </div>
+          <div id="skList"></div>
+        </div>
+        <div id="skEd"></div>
+      </div>
+    </section>
+
+    <section id="tasksView">
+      <div class="head">
+        <button class="btn ghost mob" data-act="toggleSide" aria-label="Mở danh sách phòng">Menu</button>
+        <div class="ti"><h2>Tasks</h2><div class="sub">Scheduler chạy theo độ ưu tiên và phụ thuộc, giới hạn số task đồng thời, tự thử lại khi lỗi.</div></div>
+        <div class="acts"><button class="btn" data-act="view" data-a="chat">Quay lại phòng chat</button></div>
+      </div>
+      <div class="tbody" id="tasksBody"></div>
+    </section>
+  </main>
+
+  <aside id="panel"></aside>
+</div>
+
+<div id="modal" role="dialog" aria-modal="true"></div>
+<div id="toast" role="status"></div>
+<script src="/app.js"></script>
+</body>
+</html>
