@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { expandHome, within, clip } from './util.js';
 import { Skills } from './skills.js';
+import { VERSION } from './version.js';
 
 const AUTO_ALLOW = new Set(['Read', 'Glob', 'Grep', 'Skill', 'TodoWrite', 'Task', 'Agent']);
 const PATH_TOOLS = { Read: 'file_path', Write: 'file_path', Edit: 'file_path', NotebookEdit: 'notebook_path', Glob: 'path', Grep: 'path' };
@@ -40,7 +41,7 @@ function buildMcp({ sdk, z, app, agent }) {
   const text = (t) => ({ content: [{ type: 'text', text: t }] });
   return createSdkMcpServer({
     name: 'meopaw',
-    version: '1.0.0',
+    version: VERSION,
     tools: [
       tool('post_message', 'Gửi một tin nhắn vào phòng nhóm để báo cáo tiến độ cho người dùng.', { text: z.string().min(1).max(4000) }, async ({ text: t }) => {
         app.store.post('group', { role: 'report', who: agent.name, text: t, artifacts: [] });
