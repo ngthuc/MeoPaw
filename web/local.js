@@ -25,7 +25,7 @@ async function localOpen() {
   if (L.sel) await loadDetail();
   renderLocal();
   lTimer = setInterval(async () => { if (ui.view !== 'local') return clearInterval(lTimer); try {
-    await localLoad(); renderLocalList(); renderHead2(); renderPerms();
+    await localLoad(); renderLocalList(); renderHead2(); renderPerms(); renderRooms();
     const [kind] = L.sel.split(':'), id = L.sel.slice(L.sel.indexOf(':') + 1);
     if (kind === 'live') { L.detail.tasks = (await api('GET', `/api/local/sessions/${id}`)).tasks; renderTasksBox(); }
     else if (kind === 'list') { L.detail.tasks = await api('GET', `/api/local/tasks/${id}`); renderTasksBox(); }
@@ -224,6 +224,7 @@ function renderTermBar() {
 /* ---------- actions ---------- */
 Object.assign(acts, {
   local: () => { closeModal(); setView('local'); },
+  openLive: (a) => { closeModal(); L.ltab = 'sessions'; L.sel = 'live:' + a; L.shellFor = ''; L.transcript = []; setView('local'); },
   lTab: (a) => { L.ltab = a; L.shellFor = ''; renderLocal(); },
   lRefresh: () => act(async () => { await localLoad(); if (L.sel) await loadDetail(); renderLocal(); }),
   lSel: (a) => act(() => selectLocal(a)),
@@ -246,3 +247,6 @@ document.addEventListener('keydown', (e) => { if (e.target.id === 'ldIn' && e.ke
 window.addEventListener('resize', () => { if (ui.view === 'local' && L.ltab === 'terms') fitAll(); });
 
 localLoad().then(renderPerms).catch(() => {});
+
+/* keep the sidebar list of running sessions fresh while another view is open */
+setInterval(() => { if (!document.hidden && ui.view !== 'local') localLoad().then(() => { renderPerms(); draw(); }).catch(() => {}); }, 5000);

@@ -126,6 +126,14 @@ function renderRooms() {
   for (const a of S.agents) {
     h += `<button class="room ${ui.view === 'chat' && ui.room === a.name ? 'sel' : ''}" data-act="open" data-a="${esc(a.name)}">${av(a.name, 34)}<span class="t"><span class="n">@${esc(a.name)}<span class="dot ${a.status === 'working' ? 'work' : 'idle'}" title="${a.status === 'working' ? 'Đang chạy' : 'Sẵn sàng'}"></span>${a.pending ? '<span class="chip warn" title="Có thao tác đang chờ bạn cho phép">chờ duyệt</span>' : ''}</span><span class="p">${esc(a.role)}</span></span></button>`;
   }
+  const live = typeof L === 'undefined' ? [] : L.live.filter((x) => !x.own);
+  if (live.length) {
+    h += `<div class="sec"><span>Phiên trên máy · ${live.length}</span></div>`;
+    for (const x of live) {
+      const sel = ui.view === 'local' && L.sel === 'live:' + x.sessionId;
+      h += `<button class="room ${sel ? 'sel' : ''}" data-act="openLive" data-a="${esc(x.sessionId)}">${av(x.name, 34)}<span class="t"><span class="n">${esc(x.name)}<span class="dot ${x.status === 'busy' ? 'work' : 'idle'}" title="${x.status === 'busy' ? 'Đang làm' : 'Rảnh'}"></span></span><span class="p">${esc(x.cwd.split('/').filter(Boolean).slice(-2).join('/') || x.cwd)}</span></span></button>`;
+    }
+  }
   $('#rooms').innerHTML = h;
 }
 
