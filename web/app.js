@@ -90,6 +90,7 @@ function connect() {
 }
 
 function onEvent(e) {
+  if (typeof localEvent === 'function' && localEvent(e)) return;
   if (e.t === 'msg') { const l = msgs.get(e.room); if (l && !l.some((x) => x.id === e.msg.id)) l.push(e.msg); }
   else if (e.t === 'msg_patch') { const m = msgs.get(e.room)?.find((x) => x.id === e.id); if (m) Object.assign(m, e.patch); }
   else if (e.t === 'room_cleared') msgs.set(e.room, []);
@@ -109,10 +110,12 @@ function renderAll() {
   const app = $('#app');
   app.classList.toggle('skmode', ui.view === 'skills');
   app.classList.toggle('taskmode', ui.view === 'tasks');
+  app.classList.toggle('localmode', ui.view === 'local');
   app.classList.toggle('nopanel', ui.view !== 'chat');
   renderRooms();
   if (ui.view === 'chat') { renderHead(); renderLog(); renderComp(); renderPanel(); }
   else if (ui.view === 'tasks') renderTasks();
+  else if (ui.view === 'local' && typeof renderLocal === 'function') renderLocal();
 }
 
 function renderRooms() {
@@ -340,6 +343,7 @@ function setView(v) {
   ui.view = v; $('#app').dataset.side = '';
   renderLog.force = true; renderAll();
   if (v === 'skills') { renderSkList(); renderSkEd(); }
+  if (v === 'local' && typeof localOpen === 'function') localOpen();
 }
 
 async function openRoom(room) {

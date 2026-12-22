@@ -13,9 +13,11 @@
     <div class="rooms" id="rooms"></div>
     <div class="sidemeta" id="sidemeta"></div>
     <div id="apiWarn"></div>
+    <div id="permBox"></div>
     <div class="sidefoot">
       <button class="btn pri" data-act="newAgent">+ Tạo agent</button>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" data-act="view" data-a="tasks">Tasks</button><button class="btn" data-act="view" data-a="skills">Kho skill</button></div>
+      <button class="btn" data-act="local" title="Phiên Claude Code đang chạy trên máy, task, terminal">Claude Code trên máy</button>
     </div>
   </aside>
 
@@ -67,6 +69,16 @@
       </div>
       <div class="tbody" id="tasksBody"></div>
     </section>
+    <section id="localView">
+      <div class="head">
+        <button class="btn ghost mob" data-act="toggleSide" aria-label="Mở danh sách phòng">Menu</button>
+        <div class="ti"><h2>Claude Code trên máy này</h2><div class="sub">Xem các phiên <span class="mono">claude</span> đang chạy và task của chúng, nhắn tin, xem hoạt động trực tiếp qua hook, hoặc mở terminal ngay trong MeoPaw.</div></div>
+        <div class="acts"><button class="btn" data-act="view" data-a="chat">Quay lại phòng chat</button></div>
+      </div>
+      <div class="ltabs" id="ltabs"></div>
+      <div class="lbody" id="lbody"></div>
+      <div class="termwrap" id="termwrap"><div id="termbar"></div><div id="termHost"></div></div>
+    </section>
   </main>
 
   <aside id="panel"></aside>
@@ -75,5 +87,6 @@
 <div id="modal" role="dialog" aria-modal="true"></div>
 <div id="toast" role="status"></div>
 <script src="/app.js"></script>
+<script src="/local.js"></script>
 </body>
 </html>
