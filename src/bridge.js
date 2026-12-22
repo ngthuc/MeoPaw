@@ -102,6 +102,31 @@ export const mockEngine = {
   }
 };
 
+/**
+ * Splits the bridge session's output into turns. A turn ends with a `result` message. The turn you
+ * start by sending a message is just the bridge forwarding it, so its text is narration ("sent,
+ * waiting...") and is replaced by one short status line. The reply arrives later as a new turn that
+ * the SDK marks with origin.kind === 'peer', and only that turn's text is shown as the answer.
+ */
+export class TurnRelay {
+  constructor() { this.texts = []; this.sent = false; }
+  feed(m) {
+    if (m.type === 'assistant') {
+      for (const b of m.message?.content || []) {
+        if (b.type === 'text' && b.text.trim()) this.texts.push(b.text.trim());
+        else if (b.type === 'tool_use' && b.name === 'SendMessage') this.sent = true;
+      }
+      return [];
+    }
+    if (m.type !== 'result') return [];
+    const texts = this.texts, sent = this.sent;
+    this.texts = []; this.sent = false;
+    if (m.is_error || m.subtype !== 'success') return [{ sys: true, text: `Lỗi: ${(m.errors || []).join('; ') || m.subtype}` }];
+    if (m.origin?.kind === 'peer') return texts.map((text) => ({ text }));
+    return sent ? [{ sys: true, text: 'Đã chuyển tin, đang chờ phản hồi' }] : [];
+  }
+}
+
 /** Real engine: an Agent SDK session that may only forward to the target. */
 export const sdkEngine = {
   async run({ target, input, dir, abort, bridge, onText, onSys }) {
@@ -139,12 +164,7 @@ export const sdkEngine = {
         }
       }
     });
-    for await (const m of q) {
-      if (m.type === 'assistant') {
-        for (const b of m.message?.content || []) if (b.type === 'text' && b.text.trim()) onText(b.text.trim());
-      } else if (m.type === 'result' && (m.is_error || m.subtype !== 'success')) {
-        onSys(`Lỗi: ${(m.errors || []).join('; ') || m.subtype}`);
-      }
-    }
+    const relay = new TurnRelay();
+    for await (const m of q) for (const ev of relay.feed(m)) (ev.sys ? onSys : onText)(ev.text);
   }
 };

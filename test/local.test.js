@@ -8,6 +8,7 @@ import { startApp, until } from './helpers.js';
 import { LocalClaude } from '../src/claude-local.js';
 import { installHooks, uninstallHooks, hooksInstalled, HOOK_EVENTS } from '../src/hooks.js';
 import { loadPty } from '../src/pty.js';
+import { TurnRelay } from '../src/bridge.js';
 
 const SID = '11111111-1111-4111-8111-111111111111';
 const DEAD = '22222222-2222-4222-8222-222222222222';
@@ -246,4 +247,33 @@ test('vendor assets for the terminal are served from the package, not a CDN', as
     assert.equal((await t.call('GET', '/vendor/evil.js')).status, 404);
     assert.equal((await t.call('GET', '/vendor/../package.json')).status, 404);
   } finally { await t.cleanup(); }
+});
+
+test('bridge relay: narration of the forwarding turn is replaced by one status line, only the peer turn is shown', () => {
+  const r = new TurnRelay();
+  const text = (s) => ({ type: 'assistant', message: { content: [{ type: 'text', text: s }] } });
+  const send = { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'SendMessage' }] } };
+  const ok = (origin) => ({ type: 'result', subtype: 'success', ...(origin ? { origin } : {}) });
+  assert.deepEqual([send, text('Đã gửi. Đang chờ phản hồi.')].flatMap((m) => r.feed(m)), []);
+  assert.deepEqual(r.feed(ok()), [{ sys: true, text: 'Đã chuyển tin, đang chờ phản hồi' }]);
+  r.feed(text('receiver-ack: ping')); r.feed(text('dòng thứ hai'));
+  assert.deepEqual(r.feed(ok({ kind: 'peer' })), [{ text: 'receiver-ack: ping' }, { text: 'dòng thứ hai' }]);
+  r.feed(text('x'));
+  assert.deepEqual(r.feed({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['hỏng'] }), [{ sys: true, text: 'Lỗi: hỏng' }]);
+  assert.deepEqual(r.feed(ok()), []);                       // a turn with nothing to report stays quiet
+});
+
+test('sessions started by the bridge itself are not listed', async () => {
+  const claudeDir = fakeClaudeDir();
+  const t = await startApp({ claudeDir });
+  try {
+    const bridgeDir = path.join(t.dataDir, 'bridge');
+    fs.mkdirSync(bridgeDir, { recursive: true });
+    const link = path.join(os.tmpdir(), `meopaw-link-${process.pid}`);
+    fs.symlinkSync(bridgeDir, link);                          // the registry may hold either spelling of the path
+    fs.writeFileSync(path.join(claudeDir, 'sessions', `${process.ppid}.json`), JSON.stringify({ pid: process.ppid, sessionId: '44444444-4444-4444-8444-444444444444', cwd: link, startedAt: 2000, kind: 'interactive', entrypoint: 'sdk-ts', name: 'Tin nhắn tới x' }));
+    const live = (await t.call('GET', '/api/local')).json.live;
+    assert.deepEqual(live.map((s) => s.sessionId), [SID]);
+    fs.rmSync(link);
+  } finally { await t.cleanup(); fs.rmSync(claudeDir, { recursive: true, force: true }); }
 });

@@ -39,11 +39,12 @@ const str = (v, n = 200) => (typeof v === 'string' ? clip(v, n) : '');
 const num = (v) => (Number.isFinite(v) ? v : 0);
 
 export class LocalClaude {
-  constructor({ dir, listSessions, getSessionMessages, isOwn = () => false } = {}) {
+  constructor({ dir, listSessions, getSessionMessages, isOwn = () => false, hide = () => false } = {}) {
     this.dir = dir || defaultClaudeDir();
     this._list = listSessions;
     this._messages = getSessionMessages;
     this.isOwn = isOwn;
+    this.hide = hide;
   }
 
   /** Sessions currently running on this machine (process still alive). */
@@ -57,6 +58,7 @@ export class LocalClaude {
       const d = readJson(path.join(root, f));
       if (!d || !isSessionId(d.sessionId) || !pidAlive(d.pid)) continue;
       const cwd = str(d.cwd, 500);
+      if (this.hide(cwd, d)) continue;
       out.push({
         sessionId: d.sessionId,
         pid: d.pid,
