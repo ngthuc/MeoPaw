@@ -25,8 +25,8 @@ body{font:14px/1.5 var(--display);background:var(--bg);color:var(--ink);overflow
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.app{display:grid;grid-template-columns:272px minmax(0,1fr) 340px;height:100%}
-.app.nopanel{grid-template-columns:272px minmax(0,1fr)}
+.app{--sw:272px;--pw:340px;display:grid;grid-template-columns:var(--sw) minmax(0,1fr) var(--pw);height:100%;transition:grid-template-columns .15s ease}
+.app.nopanel{grid-template-columns:var(--sw) minmax(0,1fr)}
 .app.nopanel #panel{display:none}
 #side,#main,#panel{min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--panel)}
 #side{border-right:1px solid var(--line)}
@@ -80,6 +80,7 @@ input:disabled{background:var(--panel2);color:var(--mute)}
 .head .sub{font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .head .acts{display:flex;gap:8px;align-items:center}
 .mob{display:none}
+.pb{display:none}
 .stack{display:flex}
 .stack .av{border:2px solid var(--panel);margin-left:-6px}
 .stack .av:first-child{margin-left:0}
@@ -201,11 +202,12 @@ input:disabled{background:var(--panel2);color:var(--mute)}
 .demo{font-size:11px;border:1px solid var(--warn);color:var(--warn);border-radius:4px;padding:0 5px;font-weight:500}
 
 @media (max-width:1100px){
+  .pb{display:inline-flex}
   .app,.app.nopanel{grid-template-columns:272px minmax(0,1fr)}
   .app #panel{position:fixed;right:0;top:0;bottom:0;width:min(360px,92vw);z-index:30;transform:translateX(102%);transition:transform .2s;box-shadow:-10px 0 30px rgba(0,0,0,.25)}
   .app.nopanel #panel{display:flex}
   .app[data-panel=open] #panel{transform:none}
-  .skmode #panel,.localmode #panel{display:none!important}
+  .skmode #panel{display:none!important}
 }
 @media (max-width:760px){
   .app,.app.nopanel{grid-template-columns:minmax(0,1fr)}
@@ -314,3 +316,75 @@ a:hover{filter:brightness(1.15)}
 }
 
 .ldetail>*{flex-shrink:0}
+
+/* ---- preferences: theme selector and collapsible panels ---- */
+.sidefoot .btn .ic{display:inline-grid;place-items:center;width:16px}
+.sidefoot .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sideprefs{border-top:1px solid var(--line);padding:10px 12px 12px;display:grid;gap:8px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;background:var(--panel2)}
+.seg button{display:flex;align-items:center;justify-content:center;gap:4px;border:1px solid transparent;background:transparent;border-radius:8px;padding:6px 2px;font-size:12px;color:var(--mute);min-width:0}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--panel);border-color:var(--accent);color:var(--accent);font-weight:600}
+.seg button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.colside{display:flex;align-items:center;gap:8px;border:0;background:transparent;color:var(--ink);padding:6px 8px;border-radius:8px;font-size:13.5px;text-align:left}
+.colside:hover{background:var(--panel2)}
+.colb::before{font-size:17px;line-height:1;display:inline-block;width:1.1em;text-align:center}
+.colside .colb::before{content:'«'}
+.app[data-sidec] .colside .colb::before{content:'»'}
+.pcol::before,.prail::before{content:'›'}
+.app[data-panelc] .prail::before{content:'‹'}
+.colbar .colb::before{content:'‹'}
+.app[data-listc] .llist .colb::before{content:'›'}
+.app[data-skc] .sklist .colb::before{content:'›'}
+.prail{display:none;border:0;background:transparent;color:var(--mute);padding:10px 0;width:100%}
+.prail:hover{background:var(--panel2);color:var(--ink)}
+.pcol{margin-left:auto;align-self:center;flex:none}
+.colbar{display:flex;align-items:center;justify-content:space-between;padding:6px 8px 0 12px}
+.colbar .ct{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.llist .colbar{padding:0 0 2px 4px}
+.brand{position:relative}
+.brand.alert .logo::after{content:'';position:absolute;top:10px;left:34px;width:9px;height:9px;border-radius:50%;background:var(--bad);border:2px solid var(--panel)}
+#pcontent{display:flex;flex-direction:column;min-height:0;flex:1}
+.phead{display:flex;align-items:center;gap:8px;padding:8px 10px 8px 14px;border-bottom:1px solid var(--line);min-height:45px}
+.phead .pt{font-weight:600;font-size:13px;display:flex;align-items:center;gap:6px}
+.phead .cnt{font-size:11px;background:var(--panel2);border-radius:99px;padding:0 6px;color:var(--mute);font-weight:400}
+.pfeed{display:grid;gap:0}
+.pfeed .fe{display:block;padding:7px 2px;border-bottom:1px solid var(--line);font-size:12.5px}
+.pfeed .fe .h{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pfeed .fe .s{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;white-space:normal;overflow:hidden;word-break:break-word;margin-top:2px;color:var(--mute)}
+
+@media (min-width:761px){
+  .app[data-sidec]{--sw:60px}
+  .app[data-sidec] .brand{padding:14px 0 10px;justify-content:center}
+  .app[data-sidec] .brand b,.app[data-sidec] .brand .demo,.app[data-sidec] .brand .conn{display:none}
+  .app[data-sidec] .brand.alert .logo::after{left:auto;right:12px}
+  .app[data-sidec] .rooms{padding:0 6px 8px}
+  .app[data-sidec] .rooms .sec{font-size:0;height:1px;background:var(--line);margin:8px 8px;padding:0}
+  .app[data-sidec] .rooms .sec *{display:none}
+  .app[data-sidec] .room{justify-content:center;padding:6px 0}
+  .app[data-sidec] .room .t{display:none}
+  .app[data-sidec] .sidemeta,.app[data-sidec] #apiWarn,.app[data-sidec] #permBox{display:none}
+  .app[data-sidec] .sidefoot,.app[data-sidec] .sideprefs{padding-left:8px;padding-right:8px}
+  .app[data-sidec] .sidefoot .lb,.app[data-sidec] .colside .lb{display:none}
+  .app[data-sidec] .sidefoot .two{grid-template-columns:1fr}
+  .app[data-sidec] .sidefoot .btn{padding:7px 0}
+  .app[data-sidec] .seg{grid-template-columns:1fr}
+  .app[data-sidec] .seg button span{display:none}
+  .app[data-sidec] .colside{justify-content:center;padding:6px 0}
+  .app[data-listc] .lgrid{grid-template-columns:44px minmax(0,1fr)}
+  .app[data-listc] .llist{padding:4px}
+  .app[data-listc] .llist>*:not(.colbar){display:none}
+  .app[data-listc] .llist .colbar{justify-content:center;padding:0}
+  .app[data-listc] .llist .colbar .ct{display:none}
+  .app[data-skc] .skgrid{grid-template-columns:44px minmax(0,1fr)}
+  .app[data-skc] .sklist>*:not(.colbar){display:none}
+  .app[data-skc] .sklist .colbar{justify-content:center;padding:6px 0 0}
+  .app[data-skc] .sklist .colbar .ct{display:none}
+}
+@media (min-width:1101px){
+  .app[data-panelc]{--pw:44px}
+  .app[data-panelc] #panel>*:not(.prail){display:none}
+  .app[data-panelc] .prail{display:block}
+}
+@media (max-width:1100px){.pcol{display:none}}
+@media (max-width:760px){.colside,.colbar .colb{display:none}.sideprefs .seg{margin-bottom:0}}

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MeoPaw</title>
 <link rel="stylesheet" href="/style.css">
+<script src="/theme.js"></script>
 </head>
 <body>
 <div class="app" id="app" data-side="" data-panel="">
@@ -15,9 +16,17 @@
     <div id="apiWarn"></div>
     <div id="permBox"></div>
     <div class="sidefoot">
-      <button class="btn pri" data-act="newAgent">+ Tạo agent</button>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" data-act="view" data-a="tasks">Tasks</button><button class="btn" data-act="view" data-a="skills">Kho skill</button></div>
-      <button class="btn" data-act="local" title="Phiên Claude Code đang chạy trên máy, task, terminal">Claude Code trên máy</button>
+      <button class="btn pri" data-act="newAgent" title="Tạo agent"><span class="ic">+</span><span class="lb">Tạo agent</span></button>
+      <div class="two"><button class="btn" data-act="view" data-a="tasks" title="Tasks"><span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg></span><span class="lb">Tasks</span></button><button class="btn" data-act="view" data-a="skills" title="Kho skill"><span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/></svg></span><span class="lb">Kho skill</span></button></div>
+      <button class="btn" data-act="local" title="Phiên Claude Code đang chạy trên máy, task, terminal"><span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6M12 19h8"/></svg></span><span class="lb">Claude Code trên máy</span></button>
+    </div>
+    <div class="sideprefs">
+      <div class="seg" role="group" aria-label="Giao diện">
+        <button data-act="theme" data-a="system" title="Theo hệ thống" aria-pressed="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span>Hệ thống</span></button>
+        <button data-act="theme" data-a="dark" title="Giao diện tối" aria-pressed="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span>Tối</span></button>
+        <button data-act="theme" data-a="light" title="Giao diện sáng" aria-pressed="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span>Sáng</span></button>
+      </div>
+      <button class="colside" data-act="colSide" aria-label="Thu gọn thanh bên" title="Thu gọn thanh bên"><span class="colb" aria-hidden="true"></span><span class="lb">Thu gọn</span></button>
     </div>
   </aside>
 
@@ -50,6 +59,7 @@
       </div>
       <div class="skgrid">
         <div class="sklist">
+          <div class="colbar"><span class="ct">Skill</span><button class="btn ghost sm colb" data-act="colSk" aria-label="Thu gọn danh sách skill" title="Thu gọn"></button></div>
           <div class="top">
             <input type="text" id="skq" placeholder="Tìm skill…" aria-label="Tìm skill">
             <div class="row2"><button class="btn pri" data-act="skNew">+ Skill mới</button><button class="btn" data-act="skImport">Nhập .md</button></div>
@@ -73,7 +83,7 @@
       <div class="head">
         <button class="btn ghost mob" data-act="toggleSide" aria-label="Mở danh sách phòng">Menu</button>
         <div class="ti"><h2>Claude Code trên máy này</h2><div class="sub">Xem các phiên <span class="mono">claude</span> đang chạy và task của chúng, nhắn tin, xem hoạt động trực tiếp qua hook, hoặc mở terminal ngay trong MeoPaw.</div></div>
-        <div class="acts"><button class="btn" data-act="view" data-a="chat">Quay lại phòng chat</button></div>
+        <div class="acts"><button class="btn pb" data-act="togglePanel">Hoạt động</button><button class="btn" data-act="view" data-a="chat">Quay lại phòng chat</button></div>
       </div>
       <div class="ltabs" id="ltabs"></div>
       <div class="lbody" id="lbody"></div>
@@ -81,7 +91,7 @@
     </section>
   </main>
 
-  <aside id="panel"></aside>
+  <aside id="panel"><button class="prail colb" data-act="colPanel" aria-label="Mở rộng bảng phụ" title="Mở rộng bảng phụ"></button><div id="pcontent"></div></aside>
 </div>
 
 <div id="modal" role="dialog" aria-modal="true"></div>

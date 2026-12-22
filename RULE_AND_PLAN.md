@@ -54,6 +54,7 @@ npx @ngthuc/meopaw@latest --mock
 - **MCP cho Claude gọi ngược lại:** mỗi agent có sẵn server `meopaw` với các công cụ `post_message`, `list_agents`, `create_task`, `list_tasks`, `read_task_result`. Nhờ vậy một agent "orchestrator" có thể tự phân rã việc và giao cho agent khác.
 - **Panel của mỗi phòng:** tệp tải lên, thư mục được truy cập (đọc hoặc ghi), artifacts, cấu hình agent.
 - **Trình xem:** Markdown, HTML (chạy trong khung cô lập), PDF, ảnh, văn bản.
+- **Giao diện:** ba chế độ màu Hệ thống (theo hệ điều hành), Tối và Sáng ở cuối thanh bên. Thanh bên, bảng phụ bên phải, danh sách phiên và danh sách skill đều có nút thu gọn. Lựa chọn lưu trong `localStorage` của trình duyệt (khóa `meopaw.ui`), không gửi đi đâu. Luồng hoạt động (hook) của phiên đang chọn hiện ở bảng phụ bên phải của mục Claude Code trên máy; màn hình hẹp mở bằng nút Hoạt động. Màu của terminal nhúng đổi theo chế độ màu.
 - **Claude Code trên máy:** xem phiên và task của `claude` đang chạy, nhắn tin, hook, terminal. Chi tiết ở mục [Làm việc với Claude Code đang chạy trên máy](#làm-việc-với-claude-code-đang-chạy-trên-máy).
 
 ## Làm việc với Claude Code đang chạy trên máy
