@@ -11,7 +11,7 @@ const pkg = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(impo
 const HELP = `MeoPaw ${pkg.version} - Meow Personal Agent Workstation
 
 Cách dùng:
-  npx meopaw@latest [tùy chọn]
+  npx @ngthuc/meopaw@latest [tùy chọn]
 
 Tùy chọn:
   --port <số>          Cổng ưu tiên (mặc định 7777, tự tăng nếu bận)

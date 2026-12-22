@@ -20,13 +20,13 @@ Yêu cầu Node.js 20 trở lên và một phiên Claude Code đã đăng nhập
 
 ```bash
 cd thư-mục-dự-án-của-bạn
-npx meopaw@latest
+npx @ngthuc/meopaw@latest
 ```
 
 Thử giao diện mà không gọi Claude:
 
 ```bash
-npx meopaw@latest --mock
+npx @ngthuc/meopaw@latest --mock
 ```
 
 ### Tùy chọn
@@ -93,8 +93,8 @@ Nếu biến `ANTHROPIC_API_KEY` được đặt, yêu cầu có thể bị tín
 ## Phát triển
 
 ```bash
-git clone https://github.com/ngthuc/meopaw
-cd meopaw
+git clone https://github.com/ngthuc/MeoPaw
+cd MeoPaw
 npm install
 npm test          # kiểm thử chạy ở chế độ mô phỏng, không gọi Claude
 npm run start:mock
@@ -111,12 +111,16 @@ Bản phát hành đi qua GitHub Actions bằng **OIDC Trusted Publishing** (kh�
 
 ### Thiết lập một lần
 
-Trusted publisher chỉ cấu hình được cho gói **đã tồn tại** trên npm, nên bản đầu tiên phải phát hành thủ công từ máy bạn:
+Tên gói là **`@ngthuc/meopaw`** (scope của tài khoản). Tên không scope `meopaw` bị npm từ chối vì quá giống gói `meow`. Cài và chạy bằng `npx @ngthuc/meopaw@latest`, lệnh sau khi cài vẫn là `meopaw`.
+
+Trusted publisher chỉ cấu hình được cho gói **đã tồn tại** trên npm, nên bản đầu tiên phải phát hành thủ công, có nhập mã 2FA:
 
 ```bash
 npm login
 npm publish --access public      # phát hành 0.1.0
 ```
+
+Không có máy tính thì dùng GitHub Codespaces (Code, Codespaces, Create codespace on master) và chạy hai lệnh trên trong terminal của nó, xong thì xóa codespace. `npm stage publish` bằng token không tạo được gói mới (npm trả lỗi 400), nên không dùng cách đó cho bản đầu tiên.
 
 Sau đó, trên npmjs.com mở trang gói, vào Settings, mục Trusted Publisher, chọn GitHub Actions và điền:
 
@@ -134,7 +138,7 @@ Hoặc dùng CLI (npm 11.15 trở lên, đã bật 2FA):
 
 ```bash
 npm install -g 'npm@^11.15.0'
-npm trust github meopaw --file publish.yml --repo ngthuc/MeoPaw --allow-stage-publish
+npm trust github @ngthuc/meopaw --file publish.yml --repo ngthuc/MeoPaw --allow-stage-publish
 ```
 
 **Lưu ý hạn 2 ngày:** cấu hình mới tạo phải hoàn tất lần publish thành công đầu tiên trong vòng 2 ngày, nếu không nó hết hạn và phải xóa tạo lại. Vì vậy chỉ cấu hình khi đã sẵn sàng đẩy tag đầu tiên của workflow.
@@ -150,7 +154,7 @@ git fetch origin master
 git tag v0.1.1 origin/master
 git push origin v0.1.1
 # 3. workflow stage gói; duyệt bằng 2FA
-npm stage list meopaw
+npm stage list @ngthuc/meopaw
 npm stage approve <stage-id>
 ```
 
