@@ -106,6 +106,18 @@ npm run start:mock
 
 Mã nguồn: `bin/` (điểm vào CLI), `src/` (server, runner, scheduler, skill, engine), `web/` (giao diện, không cần bước build), `skills/` (skill khởi đầu), `test/`.
 
+## Quy trình nhánh và pull request
+
+- Mỗi thay đổi bắt đầu từ một nhánh mới tách trực tiếp từ `master` mới nhất:
+
+  ```bash
+  git fetch origin master
+  git switch -c <tên-nhánh> origin/master
+  ```
+
+- Một nhánh đi với một pull request. Pull request đã merge và nhánh đã xóa thì không đụng lại: không mở lại, không dùng lại tên nhánh, không đẩy thêm commit vào đó.
+- Việc tiếp theo luôn làm trên nhánh mới và pull request mới, chỉ tương tác với các nhánh tách từ `master`.
+
 ## Quy tắc commit và pull request
 
 Repo này công khai, nên commit và pull request không được chứa thông tin về công cụ hay model AI đã hỗ trợ viết, cũng như đường dẫn phiên làm việc (session):
