@@ -1,7 +1,7 @@
 /* Layout idea: 3 columns. Rooms list | chat (terminal for agents, feed for group) | context panel (files, dirs, artifacts, config). Skill store replaces the middle+right. */
 :root{
   --bg:#eceff3; --panel:#ffffff; --panel2:#f5f7f9; --ink:#171a21; --mute:#667085; --line:#dce1e8;
-  --accent:#0e7c86; --accent-ink:#ffffff; --accent-soft:#dff1f2; --term:#fafbfc;
+  --link:#1a5fd0; --accent:#0e7c86; --accent-ink:#ffffff; --accent-soft:#dff1f2; --term:#fafbfc;
   --good:#1a7f4b; --warn:#9a5b00; --bad:#b42318;
   --display:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
   --mono:ui-monospace,SFMono-Regular,'IBM Plex Mono',Menlo,Consolas,monospace;
@@ -10,13 +10,13 @@
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
     --bg:#0c0f13; --panel:#14181e; --panel2:#1a1f27; --ink:#e7eaf0; --mute:#8b94a3; --line:#262c36;
-    --accent:#4cc3cd; --accent-ink:#04181a; --accent-soft:#12303a; --term:#0b0e12;
+    --link:#6cb0ff; --accent:#4cc3cd; --accent-ink:#04181a; --accent-soft:#12303a; --term:#0b0e12;
     --good:#4cc38a; --warn:#e0a040; --bad:#f07a6e; color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
   --bg:#0c0f13; --panel:#14181e; --panel2:#1a1f27; --ink:#e7eaf0; --mute:#8b94a3; --line:#262c36;
-  --accent:#4cc3cd; --accent-ink:#04181a; --accent-soft:#12303a; --term:#0b0e12;
+  --link:#6cb0ff; --accent:#4cc3cd; --accent-ink:#04181a; --accent-soft:#12303a; --term:#0b0e12;
   --good:#4cc38a; --warn:#e0a040; --bad:#f07a6e; color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -242,7 +242,8 @@ input:disabled{background:var(--panel2);color:var(--mute)}
 .banner{font-size:12px;border:1px solid var(--warn);color:var(--warn);border-radius:8px;padding:6px 10px;margin:0 12px 8px}
 .sidemeta{font-size:11.5px;color:var(--mute);padding:0 16px 8px;display:grid;gap:2px;word-break:break-all}
 .conn{font-size:11px;color:var(--bad)}
-a{color:var(--accent)}
+a{color:var(--link);text-decoration:underline;text-underline-offset:2px}
+a:hover{filter:brightness(1.15)}
 
 @media (max-width:760px){
   .stack{display:none}

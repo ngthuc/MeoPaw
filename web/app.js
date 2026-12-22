@@ -31,9 +31,23 @@ async function api(method, path, body) {
 }
 const act = async (fn) => { try { return await fn(); } catch (e) { toast(e.message); return null; } };
 
+/* Turns bare http(s) addresses into links that open in a new tab. Works on text that is already
+   HTML-escaped, and leaves existing links and inline code alone. */
+const URL_RE = /https?:\/\/(?:(?!&lt;|&gt;|&quot;|&#39;)[^\s<>"'`“”‘’«»])+/g;
+function linkify(html) {
+  return String(html).split(/(<a [^>]*>[\s\S]*?<\/a>|<code>[\s\S]*?<\/code>)/).map((part, i) => (i % 2 ? part : part.replace(URL_RE, (u) => {
+    let tail = '';
+    for (;;) {                                   // sentence punctuation and an unbalanced ")" are not part of the address
+      const m = u.match(/[.,;:!?\]…。，；：！？、]$/) || (u.endsWith(')') && !u.includes('(') ? [')'] : null);
+      if (!m) break;
+      tail = m[0] + tail; u = u.slice(0, -1);
+    }
+    return /^https?:\/\/[^/?#\s]+/.test(u) ? `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>${tail}` : u + tail;
+  }))).join('');
+}
 function mdInline(x) {
-  return x.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>')
-    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  return linkify(x.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>')
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'));
 }
 function md(t) {
   return esc(t).split(/(```[\s\S]*?```)/).map((seg) => {
@@ -155,7 +169,7 @@ function approvalHTML(m) {
   return `<div class="apv ${esc(m.state)}"><div>${done ? (m.state === 'allowed' ? 'Đã cho phép' : 'Đã từ chối') : 'Chờ bạn cho phép'}: <b>${esc(m.tool)}</b></div><code>${esc(m.summary)}</code>${done ? '' : `<div style="display:flex;gap:8px"><button class="btn sm pri" data-act="decide" data-a="${esc(m.approvalId)}|1">Cho phép</button><button class="btn sm" data-act="decide" data-a="${esc(m.approvalId)}|0">Từ chối</button></div>`}</div>`;
 }
 function reportHTML(m) {
-  let h = `<div class="rep"><h5><span>${m.rows ? 'Bản tổng hợp' : 'Báo cáo từ @' + esc(m.who)}</span></h5><div>${esc(m.text)}</div>`;
+  let h = `<div class="rep"><h5><span>${m.rows ? 'Bản tổng hợp' : 'Báo cáo từ @' + esc(m.who)}</span></h5><div>${linkify(esc(m.text))}</div>`;
   if (m.rows) h += '<table><thead><tr><th>Agent</th><th>Trạng thái</th><th>Task</th><th>Xong</th><th>Lỗi</th><th>Artifact</th><th>Việc gần nhất</th></tr></thead><tbody>' + m.rows.map((r) => `<tr><td>@${esc(r.n)}</td><td>${esc(r.s)}</td><td>${r.q}</td><td>${r.d}</td><td>${r.f}</td><td>${r.a}</td><td>${esc(r.l)}</td></tr>`).join('') + '</tbody></table>';
   if (m.artifacts?.length) h += '<div class="links">' + m.artifacts.map((f) => `<button class="btn sm" data-act="viewFile" data-a="${esc(m.owner || m.who)}|outputs|${encodeURIComponent(f)}">${esc(f)}</button>`).join('') + '</div>';
   return h + '</div>';
@@ -172,7 +186,7 @@ function renderLog() {
     if (m.role === 'sys') { h += `<div class="ln sys" ${m.error ? 'style="color:var(--bad)"' : ''}>— ${esc(m.text)} —</div>`; continue; }
     if (m.role === 'approval') { h += approvalHTML(m); continue; }
     if (term) {
-      if (m.role === 'user') h += `<div class="ln u"><span class="pr">❯</span>${esc(m.text)}${m.from ? `<span class="from">${m.from === 'group' ? 'từ #tổng-hợp' : 'task ' + esc(m.taskId || '')}</span>` : ''}</div>`;
+      if (m.role === 'user') h += `<div class="ln u"><span class="pr">❯</span>${linkify(esc(m.text))}${m.from ? `<span class="from">${m.from === 'group' ? 'từ #tổng-hợp' : 'task ' + esc(m.taskId || '')}</span>` : ''}</div>`;
       else if (m.role === 'think') h += `<div class="ln th">✻ ${esc(m.text)}</div>`;
       else if (m.role === 'tool') h += toolHTML(m);
       else if (m.role === 'agent') h += m.text ? `<div class="ln ag">${md(m.text)}</div>` : '';
