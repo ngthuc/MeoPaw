@@ -57,7 +57,7 @@ npx @ngthuc/meopaw@latest --mock
 
 | Tùy chọn | Ý nghĩa |
 |---|---|
-| `--port <số>` | Cổng ưu tiên, mặc định 17777, tự tăng nếu bận |
+| `--port <số>` | Cổng ưu tiên, mặc định 12777, tự tăng nếu bận |
 | `--cwd <thư mục>` | Thư mục làm việc mặc định cho agent mới (mặc định: thư mục hiện tại) |
 | `--data <thư mục>` | Nơi lưu dữ liệu, mặc định `~/.meopaw` (hoặc biến `MEOPAW_HOME`) |
 | `--concurrency <số>` | Số task chạy đồng thời tối đa, mặc định 2 |

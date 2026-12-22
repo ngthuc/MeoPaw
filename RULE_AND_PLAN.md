@@ -33,7 +33,7 @@ npx @ngthuc/meopaw@latest --mock
 
 | Tùy chọn | Ý nghĩa |
 |---|---|
-| `--port <số>` | Cổng ưu tiên, mặc định 17777, tự tăng nếu bận |
+| `--port <số>` | Cổng ưu tiên, mặc định 12777, tự tăng nếu bận |
 | `--cwd <thư mục>` | Thư mục làm việc mặc định cho agent mới, mặc định là thư mục hiện tại |
 | `--data <thư mục>` | Nơi lưu dữ liệu, mặc định `~/.meopaw` (hoặc biến `MEOPAW_HOME`) |
 | `--concurrency <số>` | Số task chạy đồng thời tối đa, mặc định 2 |
@@ -76,7 +76,7 @@ Các định dạng tệp này là nội bộ của Claude Code, không có tài
 
 ```bash
 npx @ngthuc/meopaw@latest hooks status
-npx @ngthuc/meopaw@latest hooks install --port 17777      # thêm hook vào ~/.claude/settings.json
+npx @ngthuc/meopaw@latest hooks install --port 12777      # thêm hook vào ~/.claude/settings.json
 npx @ngthuc/meopaw@latest hooks install --scope project  # chỉ cho dự án hiện tại
 npx @ngthuc/meopaw@latest hooks uninstall
 npx @ngthuc/meopaw@latest hooks print                    # chỉ in ra, không ghi gì

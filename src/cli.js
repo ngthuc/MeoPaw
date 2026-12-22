@@ -9,7 +9,7 @@ import { defaultClaudeDir } from './claude-local.js';
 import { HOOK_EVENTS, buildHooks, hooksInstalled, installHooks, loadHookToken, uninstallHooks } from './hooks.js';
 
 // Five digits, below the ranges operating systems hand out to outgoing connections, so it rarely collides.
-export const DEFAULT_PORT = 17777;
+export const DEFAULT_PORT = 12777;
 
 const pkg = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8'));
 
