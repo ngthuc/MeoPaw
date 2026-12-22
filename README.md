@@ -10,12 +10,12 @@ Quản lý nhiều AI agent như các phòng chat, chạy ngay trên máy bạn 
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](https://nodejs.org)
-[![npm](https://img.shields.io/npm/v/meopaw.svg?color=orange)](https://www.npmjs.com/package/meopaw)
+[![npm](https://img.shields.io/npm/v/@ngthuc/meopaw.svg?color=orange)](https://www.npmjs.com/package/@ngthuc/meopaw)
 
 </div>
 
 ```bash
-npx meopaw@latest
+npx @ngthuc/meopaw@latest
 ```
 
 <p align="center">
@@ -24,7 +24,7 @@ npx meopaw@latest
 
 MeoPaw mở một server local, in ra địa chỉ có token rồi mở giao diện web. Mỗi agent có một phòng chat kiểu terminal. Một phòng nhóm dùng để giao việc và tổng hợp báo cáo. Bên cạnh là bảng quản lý tệp, thư mục, artifacts, skill và task.
 
-> **Trạng thái:** bản MVP (0.1). Xem [phần chưa có](RULE_AND_PLAN.md#chưa-có).
+> **Trạng thái:** bản 1.0.0, còn nhiều phần đang phát triển. Xem [phần chưa có](RULE_AND_PLAN.md#chưa-có).
 
 ## Tính năng
 
@@ -43,13 +43,13 @@ Yêu cầu Node.js 20 trở lên và một phiên Claude Code đã đăng nhập
 
 ```bash
 cd thư-mục-dự-án-của-bạn
-npx meopaw@latest
+npx @ngthuc/meopaw@latest
 ```
 
 Muốn xem thử giao diện mà không gọi Claude:
 
 ```bash
-npx meopaw@latest --mock
+npx @ngthuc/meopaw@latest --mock
 ```
 
 ### Tùy chọn

@@ -83,19 +83,19 @@ jobs:
         env:
           VERSION: ${{ steps.release.outputs.version }}
           DIST_TAG: ${{ steps.release.outputs.dist_tag }}
-        run: npm stage publish --tag "$DIST_TAG"
+        run: npm stage publish --access public --tag "$DIST_TAG"
 
       - name: Next step
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           {
-            echo "### meopaw@${VERSION} is staged, not published yet"
+            echo "### @ngthuc/meopaw@${VERSION} is staged, not published yet"
             echo
             echo "Approve it with 2FA:"
             echo
             echo '```bash'
-            echo 'npm stage list meopaw'
+            echo 'npm stage list @ngthuc/meopaw'
             echo 'npm stage approve <stage-id>'
             echo '```'
             echo
