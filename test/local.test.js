@@ -9,6 +9,7 @@ import { LocalClaude } from '../src/claude-local.js';
 import { installHooks, uninstallHooks, hooksInstalled, HOOK_EVENTS } from '../src/hooks.js';
 import { loadPty } from '../src/pty.js';
 import { TurnRelay, BRIDGE_NAME } from '../src/bridge.js';
+import { parseArgs, hooksCli, DEFAULT_PORT } from '../src/cli.js';
 
 const SID = '11111111-1111-4111-8111-111111111111';
 const DEAD = '22222222-2222-4222-8222-222222222222';
@@ -283,4 +284,18 @@ test('the bridge session has a fixed name and the page tells how to get it trust
   const src = fs.readFileSync(new URL('../src/bridge.js', import.meta.url), 'utf8');
   assert.match(src, /extraArgs:\s*\{\s*name:\s*BRIDGE_NAME\s*\}/);
   assert.match(fs.readFileSync(new URL('../web/local.js', import.meta.url), 'utf8'), /tin từ phiên tên MeoPaw là của tôi/);
+});
+
+test('default port is 9898, --port overrides it and hooks install follows the same default', async () => {
+  assert.equal(DEFAULT_PORT, 9898);
+  assert.equal(parseArgs([]).port, 9898);
+  assert.equal(parseArgs(['--port', '4000']).port, 4000);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meopaw-port-'));
+  const lines = [];
+  await hooksCli(['install', '--scope', 'user', '--claude-dir', dir, '--data', dir], (l) => lines.push(l));
+  assert.match(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8'), /http:\/\/127\.0\.0\.1:9898\/api\/hook/);
+  await hooksCli(['install', '--scope', 'user', '--claude-dir', dir, '--data', dir, '--port', '4000'], (l) => lines.push(l));
+  const s = fs.readFileSync(path.join(dir, 'settings.json'), 'utf8');
+  assert.match(s, /:4000\/api\/hook/); assert.doesNotMatch(s, /:9898\/api\/hook/);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
