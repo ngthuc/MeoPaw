@@ -1,0 +1,352 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+import { Store } from './store.js';
+import { Skills } from './skills.js';
+import { Runner } from './runner.js';
+import { Scheduler } from './scheduler.js';
+import { MIME, expandHome, isAgentName, isSkillName, safeFileName, within, listDir, clip, now, nid } from './util.js';
+
+const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
+const MODELS = ['default', 'claude-sonnet-5-6', 'claude-opus-5-6', 'claude-haiku-5-5'];
+const PERMS = ['default', 'acceptEdits', 'plan'];
+const COOKIE = 'meopaw_token';
+const MAX_UPLOAD = 100 * 1024 * 1024;
+
+class HttpError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
+
+export async function createApp(opts) {
+  const store = new Store(opts.dataDir);
+  const skills = new Skills(store);
+  skills.seed();
+  const engine = opts.mock ? await import('./agent-mock.js') : await import('./agent-real.js');
+  const runner = new Runner(store, engine, opts);
+  const scheduler = new Scheduler({ store, runner, concurrency: opts.concurrency });
+  const app = { store, skills, runner, scheduler, opts };
+  opts.app = app;
+
+  if (!store.state.agents.length) {
+    store.state.agents.push(newAgent({ name: 'assistant', role: 'Trợ lý chung cho dự án hiện tại', skills: ['report-writer'] }, opts));
+    store.flush();
+  }
+
+  const token = opts.token || crypto.randomBytes(24).toString('hex');
+  const clients = new Set();
+  let port = 0;
+
+  /* ---------- helpers ---------- */
+  const publicAgent = (a) => ({ ...a, sessionId: undefined, hasSession: !!a.sessionId, status: runner.status(a.name), queued: runner.state(a.name).queue.length, pending: runner.pending(a.name) });
+  const snapshot = () => ({ agents: store.state.agents.map(publicAgent), skills: skills.list(), tasks: store.state.tasks, cwd: opts.cwd, dataDir: opts.dataDir, mock: !!opts.mock, models: MODELS, perms: PERMS, apiKeyInEnv: !!process.env.ANTHROPIC_API_KEY, version: opts.version });
+  const pushAgents = () => store.emit('event', { t: 'agents', agents: store.state.agents.map(publicAgent) });
+  const pushSkills = () => store.emit('event', { t: 'skills', skills: skills.list() });
+  const roomOk = (r) => r === 'group' || !!store.agent(r);
+  const ownerFiles = (owner) => ({ uploads: listDir(store.uploadsDir(owner)), outputs: listDir(store.outputsDir(owner)) });
+
+  function roomFiles(room) {
+    if (room !== 'group') return { uploads: ownerFiles(room).uploads.map((f) => ({ ...f, owner: room })), outputs: ownerFiles(room).outputs.map((f) => ({ ...f, owner: room })) };
+    const outputs = [];
+    for (const o of ['group', ...store.state.agents.map((a) => a.name)]) for (const f of listDir(store.outputsDir(o))) outputs.push({ ...f, owner: o });
+    outputs.sort((a, b) => b.mtime - a.mtime);
+    return { uploads: listDir(store.uploadsDir('group')).map((f) => ({ ...f, owner: 'group' })), outputs };
+  }
+
+  function compileReport() {
+    const rows = store.state.agents.map((a) => {
+      const ts = store.state.tasks.filter((t) => t.agent === a.name);
+      const last = [...store.messages(a.name)].reverse().find((m) => m.role === 'user');
+      return { n: a.name, s: runner.isBusy(a.name) ? 'Đang chạy' : 'Sẵn sàng', q: ts.length, d: ts.filter((t) => t.status === 'done').length, f: ts.filter((t) => t.status === 'failed').length, a: listDir(store.outputsDir(a.name)).length, l: last ? clip(last.text, 48) : 'Chưa có' };
+    });
+    const total = rows.reduce((s, r) => s + r.q, 0), arts = rows.reduce((s, r) => s + r.a, 0);
+    const text = `${rows.length} agent · ${total} task · ${arts} artifact · ${rows.filter((r) => r.s === 'Đang chạy').length} agent đang chạy.`;
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    const file = `tong-hop-${stamp}.md`;
+    const md = `# Tổng hợp báo cáo\n\n${new Date().toLocaleString('vi-VN')}\n\n${text}\n\n| Agent | Trạng thái | Task | Xong | Lỗi | Artifact | Việc gần nhất |\n|---|---|---|---|---|---|---|\n${rows.map((r) => `| @${r.n} | ${r.s} | ${r.q} | ${r.d} | ${r.f} | ${r.a} | ${r.l.replace(/\|/g, '/')} |`).join('\n')}\n`;
+    fs.writeFileSync(path.join(store.outputsDir('group'), file), md);
+    store.post('group', { role: 'report', who: 'Tổng hợp', owner: 'group', text, rows, artifacts: [file] });
+    store.emit('event', { t: 'files', room: 'group' });
+  }
+
+  function groupSend(text) {
+    store.post('group', { role: 'user', who: 'bạn', text });
+    if (text.trim() === '/report') return compileReport();
+    if (text.trim() === '/help') return void store.post('group', { role: 'sys', text: 'Lệnh: /report · @agent nội dung để giao việc' });
+    if (text.startsWith('/')) return void store.post('group', { role: 'sys', text: 'Lệnh không tồn tại. Gõ /help.' });
+    const names = [...new Set([...text.matchAll(/@([a-z0-9_-]+)/g)].map((m) => m[1]))].filter((n) => store.agent(n));
+    if (names.length) {
+      const task = text.replace(/@[a-z0-9_-]+/g, '').trim();
+      if (!task) return void store.post('group', { role: 'sys', text: 'Hãy viết nội dung yêu cầu sau @tên' });
+      for (const n of names) {
+        const t = scheduler.create({ title: task, prompt: task, agent: n, priority: 6, fromGroup: true });
+        store.post('group', { role: 'sys', text: `Đã giao task ${t.id} cho @${n}. Nếu agent ở chế độ “hỏi trước”, hãy cho phép thao tác trong phòng của agent.` });
+      }
+    } else if (/(báo cáo|tổng hợp|report)/i.test(text)) compileReport();
+    else store.post('group', { role: 'sys', text: 'Dùng @tên-agent để giao việc hoặc /report để tổng hợp' });
+  }
+
+  function agentSend(name, text) {
+    store.post(name, { role: 'user', who: 'bạn', text });
+    if (text.startsWith('/')) return agentCommand(name, text);
+    runner.send(name, text, {});
+  }
+
+  function agentCommand(name, text) {
+    const a = store.agent(name), c = text.trim().split(/\s+/)[0];
+    const sys = (t) => store.post(name, { role: 'sys', text: t });
+    if (c === '/help') sys('Lệnh: /help · /skills · /files · /dirs · /clear');
+    else if (c === '/skills') sys(a.skills.length ? `Skill đã nạp: ${a.skills.join(', ')}` : 'Chưa nạp skill nào');
+    else if (c === '/files') { const f = ownerFiles(name); sys(`Tải lên: ${f.uploads.map((x) => x.name).join(', ') || '(trống)'} · Artifacts: ${f.outputs.map((x) => x.name).join(', ') || '(trống)'}`); }
+    else if (c === '/dirs') sys(`Thư mục: ${a.dirs.map((d) => `${d.path} (${d.mode})`).join(', ')}`);
+    else if (c === '/clear') { store.clearRoom(name); a.sessionId = undefined; store.save(); sys('Đã xóa hội thoại và bắt đầu phiên mới'); }
+    else sys('Lệnh không tồn tại. Gõ /help để xem danh sách.');
+  }
+
+  /* ---------- http plumbing ---------- */
+  const allowedHosts = () => new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
+  const cookieOf = (req) => Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).filter((p) => p[0]).map(([k, ...v]) => [k, v.join('=')]));
+  const tokEq = (a) => { const x = Buffer.from(String(a || '')), y = Buffer.from(token); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+  const authed = (req) => tokEq(cookieOf(req)[COOKIE]) || tokEq((req.headers.authorization || '').replace(/^Bearer /, ''));
+  const hostOk = (req) => allowedHosts().has(String(req.headers.host || '').toLowerCase());
+  const originOk = (req, strict) => {
+    const o = req.headers.origin;
+    if (!o) return !strict;
+    try { return allowedHosts().has(new URL(o).host.toLowerCase()) && new URL(o).protocol === 'http:'; } catch { return false; }
+  };
+
+  const send = (res, code, body, headers = {}) => {
+    const isObj = body !== null && typeof body === 'object' && !Buffer.isBuffer(body);
+    res.writeHead(code, { 'Content-Type': isObj ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers });
+    res.end(isObj ? JSON.stringify(body) : body);
+  };
+
+  const readJson = (req) => new Promise((resolve, reject) => {
+    let n = 0; const chunks = [];
+    req.on('data', (c) => { n += c.length; if (n > 1024 * 1024) { reject(new HttpError(413, 'Nội dung quá lớn')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { reject(new HttpError(400, 'JSON không hợp lệ')); } });
+    req.on('error', reject);
+  });
+
+  const CSP_APP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+  function serveStatic(req, res, pathname) {
+    const rel = pathname === '/' ? 'index.html' : pathname.slice(1);
+    const file = path.join(WEB, rel);
+    if (!within(WEB, file) || !fs.existsSync(file) || !fs.statSync(file).isFile()) throw new HttpError(404, 'Không tìm thấy');
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store', 'Content-Security-Policy': CSP_APP, 'X-Content-Type-Options': 'nosniff' });
+    fs.createReadStream(file).pipe(res);
+  }
+
+  function resolveFile(owner, kind, name) {
+    if (!roomOk(owner) || !['uploads', 'outputs'].includes(kind)) throw new HttpError(404, 'Không tìm thấy');
+    if (!name || path.basename(name) !== name || name.includes('\0')) throw new HttpError(400, 'Tên tệp không hợp lệ');
+    const dir = kind === 'uploads' ? store.uploadsDir(owner) : store.outputsDir(owner);
+    const file = path.join(dir, name);
+    if (!within(dir, file)) throw new HttpError(400, 'Tên tệp không hợp lệ');
+    return file;
+  }
+
+  function serveFile(req, res, file, name) {
+    let st; try { st = fs.statSync(file); } catch { throw new HttpError(404, 'Không tìm thấy tệp'); }
+    if (!st.isFile()) throw new HttpError(404, 'Không tìm thấy tệp');
+    const ext = path.extname(name).toLowerCase();
+    const type = MIME[ext];
+    const headers = { 'Content-Type': type || 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+    const inlineImg = ['.png', '.jpg', '.jpeg', '.gif', '.webp'].includes(ext);
+    if (ext !== '.pdf' && !inlineImg) headers['Content-Security-Policy'] = ext === '.html' || ext === '.htm' ? "sandbox allow-scripts; default-src 'unsafe-inline' data: blob:; connect-src 'none'" : 'sandbox';
+    if (!type) headers['Content-Disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(name)}`;
+    res.writeHead(200, headers);
+    fs.createReadStream(file).pipe(res);
+  }
+
+  function upload(req, res, room, rawName) {
+    if (!roomOk(room)) throw new HttpError(404, 'Không có phòng này');
+    const name = safeFileName(rawName || 'file');
+    const len = Number(req.headers['content-length'] || 0);
+    if (len > MAX_UPLOAD) throw new HttpError(413, 'Tệp quá lớn (tối đa 100 MB)');
+    const dir = store.uploadsDir(room);
+    const file = path.join(dir, name);
+    if (!within(dir, file)) throw new HttpError(400, 'Tên tệp không hợp lệ');
+    let n = 0, failed = false;
+    const out = fs.createWriteStream(file);
+    req.on('data', (c) => { n += c.length; if (n > MAX_UPLOAD && !failed) { failed = true; out.destroy(); fs.rmSync(file, { force: true }); send(res, 413, { error: 'Tệp quá lớn (tối đa 100 MB)' }); req.destroy(); } });
+    req.pipe(out);
+    out.on('finish', () => { if (failed) return; store.post(room, { role: 'sys', text: `Đã tải lên: ${name}` }); store.emit('event', { t: 'files', room }); send(res, 200, { name, size: n }); });
+    out.on('error', () => { if (!failed) send(res, 500, { error: 'Không ghi được tệp' }); });
+  }
+
+  /* ---------- API ---------- */
+  async function api(req, res, url) {
+    const m = req.method, p = url.pathname;
+    let g;
+    if (m === 'GET' && p === '/api/state') return send(res, 200, snapshot());
+
+    if (m === 'POST' && p === '/api/agents') {
+      const b = await readJson(req);
+      if (!isAgentName(b.name)) throw new HttpError(400, 'Tên chỉ gồm chữ thường không dấu, số, gạch nối hoặc gạch dưới, dài 2 đến 24 ký tự.');
+      if (store.agent(b.name)) throw new HttpError(409, 'Tên này đã tồn tại. Chọn tên khác.');
+      const a = newAgent(b, opts);
+      validateAgent(a, skills);
+      store.state.agents.push(a); store.save(); pushAgents();
+      store.post('group', { role: 'sys', text: `@${a.name} đã tham gia phòng nhóm` });
+      store.post(a.name, { role: 'sys', text: `Phòng @${a.name} đã sẵn sàng` });
+      return send(res, 201, publicAgent(a));
+    }
+    if ((g = p.match(/^\/api\/agents\/([a-z0-9_-]+)$/))) {
+      const a = store.agent(g[1]);
+      if (!a) throw new HttpError(404, 'Không có agent này');
+      if (m === 'PATCH') {
+        const b = await readJson(req);
+        const next = { ...a };
+        for (const k of ['role', 'model', 'perm', 'system', 'cwd', 'skills', 'dirs']) if (b[k] !== undefined) next[k] = b[k];
+        validateAgent(next, skills);
+        Object.assign(a, next);
+        store.save(); pushAgents();
+        return send(res, 200, publicAgent(a));
+      }
+      if (m === 'DELETE') {
+        runner.stop(a.name);
+        for (const t of store.state.tasks) if (t.agent === a.name && ['pending', 'running', 'blocked'].includes(t.status)) t.status = 'cancelled';
+        store.state.agents = store.state.agents.filter((x) => x.name !== a.name);
+        store.removeAgentData(a.name); store.flush(); pushAgents(); scheduler.changed();
+        store.post('group', { role: 'sys', text: `@${a.name} đã rời phòng nhóm` });
+        return send(res, 200, { ok: true });
+      }
+    }
+
+    if (m === 'GET' && p === '/api/skills') return send(res, 200, skills.list());
+    if ((g = p.match(/^\/api\/skills\/([a-z0-9-]+)$/))) {
+      if (m === 'PUT') {
+        const b = await readJson(req);
+        try { const s = skills.put(g[1], b.description, b.body); pushSkills(); return send(res, 200, s); } catch (e) { throw new HttpError(400, e.message); }
+      }
+      if (m === 'DELETE') {
+        skills.remove(g[1]);
+        for (const a of store.state.agents) a.skills = a.skills.filter((s) => s !== g[1]);
+        store.save(); pushSkills(); pushAgents();
+        return send(res, 200, { ok: true });
+      }
+    }
+
+    if ((g = p.match(/^\/api\/rooms\/([a-z0-9_-]+)\/(messages|send|stop|files)$/))) {
+      const [, room, act] = g;
+      if (!roomOk(room)) throw new HttpError(404, 'Không có phòng này');
+      if (m === 'GET' && act === 'messages') { const all = store.messages(room); return send(res, 200, all.slice(-Number(url.searchParams.get('limit') || 400))); }
+      if (m === 'GET' && act === 'files') return send(res, 200, roomFiles(room));
+      if (m === 'POST' && act === 'send') {
+        const b = await readJson(req);
+        const text = String(b.text || '').trim();
+        if (!text) throw new HttpError(400, 'Tin nhắn trống');
+        if (text.length > 20000) throw new HttpError(400, 'Tin nhắn quá dài');
+        if (room === 'group') groupSend(text); else agentSend(room, text);
+        return send(res, 202, { ok: true });
+      }
+      if (m === 'POST' && act === 'stop') return send(res, 200, { stopped: room !== 'group' && runner.stop(room) });
+    }
+
+    if (m === 'POST' && (g = p.match(/^\/api\/upload\/([a-z0-9_-]+)$/))) return upload(req, res, g[1], url.searchParams.get('name'));
+    if ((g = p.match(/^\/api\/file\/([a-z0-9_-]+)\/(uploads|outputs)\/(.+)$/)) && m === 'GET') {
+      const name = decodeURIComponent(g[3]);
+      return serveFile(req, res, resolveFile(g[1], g[2], name), name);
+    }
+    if ((g = p.match(/^\/api\/file\/([a-z0-9_-]+)\/(uploads|outputs)\/(.+)$/)) && m === 'DELETE') {
+      const name = decodeURIComponent(g[3]);
+      fs.rmSync(resolveFile(g[1], g[2], name), { force: true });
+      store.emit('event', { t: 'files', room: g[1] });
+      return send(res, 200, { ok: true });
+    }
+
+    if (m === 'POST' && (g = p.match(/^\/api\/approvals\/([a-f0-9]+)$/))) {
+      const b = await readJson(req);
+      return send(res, runner.decide(g[1], !!b.allow) ? 200 : 404, { ok: true });
+    }
+
+    if (m === 'GET' && p === '/api/tasks') return send(res, 200, store.state.tasks);
+    if (m === 'POST' && p === '/api/tasks') {
+      const b = await readJson(req);
+      try { return send(res, 201, scheduler.create({ title: b.title, prompt: String(b.prompt || ''), agent: b.agent, priority: Number(b.priority ?? 5), deps: b.deps || [] })); } catch (e) { throw new HttpError(400, e.message); }
+    }
+    if ((g = p.match(/^\/api\/tasks\/([a-f0-9]+)\/(cancel|retry)$/)) && m === 'POST') return send(res, scheduler[g[2]](g[1]) ? 200 : 409, { ok: true });
+    if ((g = p.match(/^\/api\/tasks\/([a-f0-9]+)$/)) && m === 'DELETE') return send(res, scheduler.remove(g[1]) ? 200 : 409, { ok: true });
+    if (m === 'POST' && p === '/api/report') { compileReport(); return send(res, 200, { ok: true }); }
+
+    throw new HttpError(404, 'Không tìm thấy');
+  }
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      if (!hostOk(req)) throw new HttpError(403, 'Host không hợp lệ');
+      const url = new URL(req.url, `http://${req.headers.host}`);
+      const isRead = req.method === 'GET' || req.method === 'HEAD';
+      if (!originOk(req, !isRead)) throw new HttpError(403, 'Origin không hợp lệ');
+      if (url.pathname === '/' && url.searchParams.get('token')) {
+        if (!tokEq(url.searchParams.get('token'))) throw new HttpError(401, 'Token không đúng');
+        return send(res, 302, '', { Location: '/', 'Set-Cookie': `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/` });
+      }
+      if (!authed(req)) return send(res, 401, 'Cần token. Hãy mở đúng địa chỉ MeoPaw in ra ở terminal (có ?token=...).');
+      if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+      if (isRead) return serveStatic(req, res, url.pathname);
+      throw new HttpError(405, 'Không hỗ trợ');
+    } catch (e) {
+      if (res.headersSent) return res.end();
+      send(res, e.code || 500, { error: e.code ? e.message : 'Lỗi máy chủ' });
+      if (!e.code) console.error(e);
+    }
+  });
+
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  server.on('upgrade', (req, socket, head) => {
+    const bad = (c) => { socket.write(`HTTP/1.1 ${c} Forbidden\r\nConnection: close\r\n\r\n`); socket.destroy(); };
+    if (!hostOk(req) || !originOk(req, true) || !authed(req) || new URL(req.url, 'http://x').pathname !== '/ws') return bad(403);
+    wss.handleUpgrade(req, socket, head, (ws) => { clients.add(ws); ws.on('close', () => clients.delete(ws)); ws.on('error', () => clients.delete(ws)); });
+  });
+  store.on('event', (e) => { const s = JSON.stringify(e); for (const c of clients) if (c.readyState === 1) c.send(s); });
+  store.on('event', (e) => { if (e.t === 'status') queueMicrotask(() => scheduler.tick()); });
+
+  return {
+    app, token,
+    get port() { return port; },
+    async listen(preferred) {
+      for (let i = 0; i < 20; i++) {
+        const p = preferred === 0 ? 0 : preferred + i;
+        try {
+          await new Promise((resolve, reject) => { server.once('error', reject); server.listen(p, '127.0.0.1', () => { server.off('error', reject); resolve(); }); });
+          port = server.address().port;
+          scheduler.start();
+          return port;
+        } catch (e) { if (e.code !== 'EADDRINUSE' || preferred === 0) throw e; }
+      }
+      throw new Error('Không tìm được cổng trống');
+    },
+    url() { return `http://127.0.0.1:${port}/?token=${token}`; },
+    async close() {
+      scheduler.stop();
+      for (const n of store.state.agents) runner.stop(n.name);
+      for (const c of clients) c.terminate();
+      store.flush();
+      server.closeAllConnections?.();
+      await new Promise((r) => server.close(r));
+    }
+  };
+}
+
+function newAgent(b, opts) {
+  const cwd = b.cwd || opts.cwd;
+  return {
+    name: b.name, role: String(b.role || 'Trợ lý đa năng').slice(0, 120), model: b.model || 'default', perm: b.perm || 'default',
+    cwd, system: String(b.system || ''), skills: Array.isArray(b.skills) ? b.skills : [],
+    dirs: Array.isArray(b.dirs) && b.dirs.length ? b.dirs : [{ path: cwd, mode: 'rw' }], createdAt: now()
+  };
+}
+
+function validateAgent(a, skills) {
+  if (!PERMS.includes(a.perm)) throw new HttpError(400, 'Chế độ quyền không hợp lệ');
+  if (typeof a.model !== 'string' || a.model.length > 60 || /\s/.test(a.model)) throw new HttpError(400, 'Model không hợp lệ');
+  if (typeof a.cwd !== 'string') throw new HttpError(400, 'cwd không hợp lệ');
+  try { if (!fs.statSync(expandHome(a.cwd)).isDirectory()) throw 0; } catch { throw new HttpError(400, `Thư mục làm việc không tồn tại: ${a.cwd}`); }
+  if (!Array.isArray(a.dirs) || a.dirs.some((d) => typeof d?.path !== 'string' || !['rw', 'ro'].includes(d.mode))) throw new HttpError(400, 'Danh sách thư mục không hợp lệ');
+  if (!Array.isArray(a.skills) || a.skills.some((s) => !isSkillName(s) || !skills.get(s))) throw new HttpError(400, 'Có skill không tồn tại');
+  if (typeof a.system !== 'string' || a.system.length > 20000) throw new HttpError(400, 'System prompt không hợp lệ');
+  a.role = String(a.role || '').slice(0, 120);
+}
