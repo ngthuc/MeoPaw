@@ -1,0 +1,103 @@
+# Stages a release on npm using OIDC Trusted Publishing (no NPM_TOKEN).
+#
+# `npm stage publish` uploads the package without making it public. A maintainer
+# then approves it with 2FA (`npm stage approve <stage-id>` or on npmjs.com).
+#
+# The trusted publisher on npmjs.com must match THIS file name (publish.yml) and
+# the repository ngthuc/MeoPaw exactly (fields are case-sensitive). Do not set an
+# environment on npmjs.com unless this job also declares the same `environment:`.
+# Provenance is generated automatically for public repos, no flag needed.
+name: Publish
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions: {}
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    name: Stage on npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate tag, version and branch
+        id: release
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::Tag $TAG does not match package.json version $VERSION. Bump the version, merge to master, then tag again."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+            echo "::error::Tag $TAG ($GITHUB_SHA) is not reachable from master. Refusing to release."
+            exit 1
+          fi
+          REPO_URL=$(node -p "(require('./package.json').repository || {}).url || ''")
+          # npm requires repository.url to match the GitHub repository exactly, case included.
+          if [ "$REPO_URL" != "git+https://github.com/$GITHUB_REPOSITORY.git" ]; then
+            echo "::error::package.json repository.url is '$REPO_URL', expected 'git+https://github.com/$GITHUB_REPOSITORY.git'."
+            exit 1
+          fi
+          if [[ "$VERSION" == *-* ]]; then DIST_TAG=next; else DIST_TAG=latest; fi
+          {
+            echo "version=$VERSION"
+            echo "dist_tag=$DIST_TAG"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false # never use caching in release builds
+
+      # Trusted publishing needs npm >= 11.5.1 and Node >= 22.14; `npm stage` needs npm >= 11.15.
+      # Stay on major 11 so a new major cannot change this job.
+      - name: Install a staged-publish capable npm
+        run: |
+          npm install -g 'npm@^11.15.0'
+          npm --version
+
+      - run: npm ci
+      - run: npm test
+
+      - name: Show package contents
+        run: npm pack --dry-run
+
+      - name: Stage package on npm
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          DIST_TAG: ${{ steps.release.outputs.dist_tag }}
+        run: npm stage publish --tag "$DIST_TAG"
+
+      - name: Next step
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          {
+            echo "### meopaw@${VERSION} is staged, not published yet"
+            echo
+            echo "Approve it with 2FA:"
+            echo
+            echo '```bash'
+            echo 'npm stage list meopaw'
+            echo 'npm stage approve <stage-id>'
+            echo '```'
+            echo
+            echo "or approve it on npmjs.com."
+          } >> "$GITHUB_STEP_SUMMARY"
