@@ -102,6 +102,60 @@ npm run start:mock
 
 Mã nguồn: `bin/` (điểm vào CLI), `src/` (server, runner, scheduler, skill, engine), `web/` (giao diện, không cần bước build), `skills/` (skill khởi đầu), `test/`.
 
+## Phát hành lên npm
+
+Bản phát hành đi qua GitHub Actions bằng **OIDC Trusted Publishing** (không cần `NPM_TOKEN`) và **staged publish**: workflow chỉ đưa gói lên npm ở trạng thái chờ, chưa công khai. Người bảo trì duyệt bằng 2FA thì gói mới được phát hành.
+
+- `.github/workflows/ci.yml`: chạy `npm ci` và `npm test` (Node 20 và 22) cho mỗi pull request và mỗi lần đẩy lên `master`.
+- `.github/workflows/publish.yml`: chạy khi đẩy tag dạng `vX.Y.Z`. Workflow kiểm tra tag khớp `version` trong `package.json`, commit nằm trên `master` và `repository.url` đúng repo, rồi chạy test và `npm stage publish`. Bản tiền phát hành (có dấu `-`, ví dụ `0.2.0-rc.1`) dùng dist-tag `next`.
+
+### Thiết lập một lần
+
+Trusted publisher chỉ cấu hình được cho gói **đã tồn tại** trên npm, nên bản đầu tiên phải phát hành thủ công từ máy bạn:
+
+```bash
+npm login
+npm publish --access public      # phát hành 0.1.0
+```
+
+Sau đó, trên npmjs.com mở trang gói, vào Settings, mục Trusted Publisher, chọn GitHub Actions và điền:
+
+| Trường | Giá trị |
+|---|---|
+| Organization or user | `ngthuc` |
+| Repository | `MeoPaw` |
+| Workflow filename | `publish.yml` |
+| Environment name | để trống (job không khai báo `environment:`) |
+| Allowed actions | giữ `npm stage publish` (luôn bật), **không** chọn `npm publish` |
+
+Các trường phân biệt chữ hoa và chữ thường, tên workflow phải có đuôi `.yml`. npm không kiểm tra cấu hình khi lưu, lỗi chỉ lộ ra lúc publish (thường là `ENEEDAUTH` hoặc 404), nên hãy điền cẩn thận. `repository.url` trong `package.json` cũng phải khớp đúng repo, và workflow đã kiểm tra điều này trước khi stage.
+
+Hoặc dùng CLI (npm 11.15 trở lên, đã bật 2FA):
+
+```bash
+npm install -g 'npm@^11.15.0'
+npm trust github meopaw --file publish.yml --repo ngthuc/MeoPaw --allow-stage-publish
+```
+
+**Lưu ý hạn 2 ngày:** cấu hình mới tạo phải hoàn tất lần publish thành công đầu tiên trong vòng 2 ngày, nếu không nó hết hạn và phải xóa tạo lại. Vì vậy chỉ cấu hình khi đã sẵn sàng đẩy tag đầu tiên của workflow.
+
+Nên chọn thêm “Require two-factor authentication and disallow tokens” ở Settings, Publishing access của gói. Cài đặt này không ảnh hưởng đến trusted publisher.
+
+### Mỗi lần phát hành
+
+```bash
+# 1. nâng version trong package.json, merge vào master qua pull request
+# 2. tag đúng commit trên master
+git fetch origin master
+git tag v0.1.1 origin/master
+git push origin v0.1.1
+# 3. workflow stage gói; duyệt bằng 2FA
+npm stage list meopaw
+npm stage approve <stage-id>
+```
+
+Cũng có thể duyệt ngay trên npmjs.com. Các lệnh `npm stage list`, `view`, `approve`, `reject` cần xác thực tương tác, không chạy được bằng OIDC trong CI. Bản `0.1.0` đã phát hành thủ công nên tag đầu tiên của workflow là bản tiếp theo.
+
 ## Quy trình nhánh và pull request
 
 - Mỗi thay đổi bắt đầu từ một nhánh mới tách trực tiếp từ `master` mới nhất:

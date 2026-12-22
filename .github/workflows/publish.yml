@@ -3,9 +3,10 @@
 # `npm stage publish` uploads the package without making it public. A maintainer
 # then approves it with 2FA (`npm stage approve <stage-id>` or on npmjs.com).
 #
-# The trusted publisher on npmjs.com must match THIS file name (publish.yml),
-# the repository ngthuc/MeoPaw, and have "stage publish" allowed. Do not set an
+# The trusted publisher on npmjs.com must match THIS file name (publish.yml) and
+# the repository ngthuc/MeoPaw exactly (fields are case-sensitive). Do not set an
 # environment on npmjs.com unless this job also declares the same `environment:`.
+# Provenance is generated automatically for public repos, no flag needed.
 name: Publish
 
 on:
@@ -27,7 +28,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -48,22 +49,25 @@ jobs:
             exit 1
           fi
           REPO_URL=$(node -p "(require('./package.json').repository || {}).url || ''")
-          case "$REPO_URL" in
-            *"github.com/$GITHUB_REPOSITORY"*|*"github.com/${GITHUB_REPOSITORY,,}"*) ;;
-            *) echo "::error::package.json repository.url ('$REPO_URL') must point to github.com/$GITHUB_REPOSITORY (provenance check)."; exit 1 ;;
-          esac
+          # npm requires repository.url to match the GitHub repository exactly, case included.
+          if [ "$REPO_URL" != "git+https://github.com/$GITHUB_REPOSITORY.git" ]; then
+            echo "::error::package.json repository.url is '$REPO_URL', expected 'git+https://github.com/$GITHUB_REPOSITORY.git'."
+            exit 1
+          fi
           if [[ "$VERSION" == *-* ]]; then DIST_TAG=next; else DIST_TAG=latest; fi
           {
             echo "version=$VERSION"
             echo "dist_tag=$DIST_TAG"
           } >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 22
+          node-version: 24
           registry-url: https://registry.npmjs.org
+          package-manager-cache: false # never use caching in release builds
 
-      # `npm stage` needs npm 11.15 or newer. Stay on major 11 so a new major cannot change this job.
+      # Trusted publishing needs npm >= 11.5.1 and Node >= 22.14; `npm stage` needs npm >= 11.15.
+      # Stay on major 11 so a new major cannot change this job.
       - name: Install a staged-publish capable npm
         run: |
           npm install -g 'npm@^11.15.0'
@@ -79,7 +83,7 @@ jobs:
         env:
           VERSION: ${{ steps.release.outputs.version }}
           DIST_TAG: ${{ steps.release.outputs.dist_tag }}
-        run: npm stage publish --provenance --tag "$DIST_TAG"
+        run: npm stage publish --tag "$DIST_TAG"
 
       - name: Next step
         env:

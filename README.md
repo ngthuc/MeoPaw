@@ -76,7 +76,7 @@ Lệnh `Bash` không bị chặn theo thư mục: khi bạn cho phép, nó chạ
 
 ## Tài liệu
 
-- [RULE_AND_PLAN.md](RULE_AND_PLAN.md): nguyên tắc, tính năng chi tiết, nơi lưu dữ liệu, bảo mật, phần chưa làm, quy trình nhánh và quy tắc commit.
+- [RULE_AND_PLAN.md](RULE_AND_PLAN.md): nguyên tắc, tính năng chi tiết, nơi lưu dữ liệu, bảo mật, phần chưa làm, [phát hành lên npm](RULE_AND_PLAN.md#phát-hành-lên-npm), quy trình nhánh và quy tắc commit.
 
 ## Phát triển
 
