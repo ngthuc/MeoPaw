@@ -52,20 +52,22 @@ function renderLocal() {
   if (L.ltab === 'sessions') { buildShell(); renderLocalList(); renderDetail(); }
   else if (L.ltab === 'hooks') { L.shellFor = ''; renderHooksTab(); }
   else { L.shellFor = ''; renderTermBar(); fitAll(); }
+  renderFeed();
 }
 const renderHead2 = () => { if (L.ltab === 'sessions') renderDetailHead(); };
 
 function buildShell() {
   if (L.shellFor === L.sel && $('#lList')) return;
   $('#lbody').innerHTML = `<div class="lgrid"><div class="llist" id="lList"></div><div class="ldetail" id="lDetail">
-    <div id="ldHead"></div><div id="ldTasks"></div><div id="ldFeed"></div><div id="ldThread" class="lthread"></div><div class="lcomp" id="ldComp"></div></div></div>`;
+    <div id="ldHead"></div><div id="ldTasks"></div><div id="ldThread" class="lthread"></div><div class="lcomp" id="ldComp"></div></div></div>`;
   L.shellFor = L.sel;
   renderComp2();
 }
 
 function renderLocalList() {
   const el = $('#lList'); if (!el) return;
-  let h = `<div class="sec"><span>Đang chạy · ${L.live.length}</span><button class="btn ghost sm" data-act="lRefresh" title="Làm mới">↻</button></div>`;
+  let h = '<div class="colbar"><span class="ct">Phiên</span><button class="btn ghost sm colb" data-act="colList" aria-label="Thu gọn danh sách phiên" title="Thu gọn"></button></div>';
+  h += `<div class="sec"><span>Đang chạy · ${L.live.length}</span><button class="btn ghost sm" data-act="lRefresh" title="Làm mới">↻</button></div>`;
   if (!L.live.length) h += '<div class="empty">Không thấy phiên Claude Code nào đang chạy. Mở <span class="mono">claude</span> ở một terminal rồi bấm làm mới.</div>';
   for (const s of L.live) {
     h += `<button class="item lrow ${L.sel === 'live:' + s.sessionId ? 'sel' : ''}" data-act="lSel" data-a="live:${esc(s.sessionId)}"><div class="r"><span class="nm">${esc(s.name)}</span>
@@ -114,11 +116,21 @@ function renderTasksBox() {
 }
 
 function renderFeed() {
-  const el = $('#ldFeed'); if (!el) return;
+  if (ui.view !== 'local') return;
+  const el = $('#pcontent'); if (!el) return;
   const { kind } = cur();
-  if (kind !== 'live') { el.innerHTML = ''; return; }
-  const ev = (L.detail.events || []).slice(-60).reverse();
-  el.innerHTML = `<div class="sec"><span>Hoạt động trực tiếp (hook) · ${L.detail.events?.length || 0}</span></div>` + (ev.length ? `<div class="feed">${ev.map((e) => `<div class="fe"><span class="t">${fmtT(e.ts)}</span><span class="e">${esc(e.event)}</span>${e.tool ? `<span class="chip mono">${esc(e.tool)}</span>` : ''}<span class="s">${esc(e.summary)}</span></div>`).join('')}</div>` : '<div class="empty">Chưa nhận sự kiện nào. Hook phải được bật và phiên cần khởi động lại sau đó.</div>');
+  const all = kind === 'live' && L.ltab === 'sessions' ? (L.detail.events || []) : [];
+  const ev = all.slice(-80).reverse();
+  let body;
+  if (L.ltab !== 'sessions') body = '<div class="empty">Hoạt động hiện ra khi bạn chọn một phiên ở tab “Phiên Claude Code”.</div>';
+  else if (kind !== 'live') body = '<div class="empty">Chỉ phiên đang chạy mới có luồng hoạt động trực tiếp.</div>';
+  else if (!ev.length) body = '<div class="empty">Chưa nhận sự kiện nào. Hook phải được bật và phiên cần khởi động lại sau đó.</div>';
+  else body = `<div class="pfeed">${ev.map((e) => `<div class="fe"><div class="h"><span class="t">${fmtT(e.ts)}</span><span class="e">${esc(e.event)}</span>${e.tool ? `<span class="chip mono">${esc(e.tool)}</span>` : ''}</div><div class="s">${esc(e.summary)}</div></div>`).join('')}</div>`;
+  const keep = $('#pbody')?.scrollTop || 0, same = renderFeed.key === L.sel;
+  el.innerHTML = `<div class="phead"><span class="pt">Hoạt động trực tiếp<span class="cnt">${all.length}</span></span><button class="btn ghost sm colb pcol" data-act="colPanel" aria-label="Thu gọn bảng phụ" title="Thu gọn bảng phụ"></button></div><div class="pbody" id="pbody">${body}</div>`;
+  if ($('#pbody')) $('#pbody').scrollTop = same ? keep : 0;
+  renderFeed.key = L.sel;
+  renderPanel.sig = '';
 }
 
 function renderThread() {
@@ -162,6 +174,7 @@ function renderHooksTab() {
 function renderPerms() {
   const box = $('#permBox'); if (!box) return;
   const p = L.hooks.pending || [];
+  document.querySelector('.brand')?.classList.toggle('alert', p.length > 0);
   box.innerHTML = p.map((x) => `<div class="apv"><div>Phiên <b>${esc((L.live.find((s) => s.sessionId === x.sessionId)?.name) || x.sessionId.slice(0, 8))}</b> xin quyền: <b>${esc(x.tool)}</b></div><code>${esc(x.summary)}</code><div style="display:flex;gap:8px"><button class="btn sm pri" data-act="lPerm" data-a="${esc(x.id)}|1">Cho phép</button><button class="btn sm" data-act="lPerm" data-a="${esc(x.id)}|0">Từ chối</button><button class="btn sm ghost" data-act="lPerm" data-a="${esc(x.id)}|n">Để terminal quyết</button></div></div>`).join('');
 }
 
@@ -169,7 +182,7 @@ function renderPerms() {
 function localEvent(e) {
   if (e.t === 'hook') {
     L.hooks.received++;
-    if (L.sel === 'live:' + e.ev.sessionId) { (L.detail.events ||= []).push(e.ev); if (L.detail.events.length > 200) L.detail.events.shift(); if (ui.view === 'local') renderFeed(); }
+    if (L.sel === 'live:' + e.ev.sessionId) { (L.detail.events ||= []).push(e.ev); if (L.detail.events.length > 200) L.detail.events.shift(); if (ui.view === 'local') { renderFeed(); if (L.detail.events.length === 1) renderDetailHead(); } }
     return true;
   }
   if (e.t === 'bridge') {
@@ -193,13 +206,16 @@ function loadXterm() {
   })();
   return xtermReady;
 }
+const termTheme = () => ({ background: cssVar('--panel') || '#111', foreground: cssVar('--ink') || '#eee', cursor: cssVar('--accent') || undefined, selectionBackground: cssVar('--accent-soft') || undefined });
+/* called when the theme changes, so open terminals follow it */
+function retheme() { requestAnimationFrame(() => { for (const t of TERMS.values()) { try { t.term.options.theme = termTheme(); } catch { /* terminal gone */ } } }); }
 function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
 
 async function attachTerm(info) {
   if (TERMS.has(info.id)) return;
   await loadXterm();
   const el = document.createElement('div'); el.className = 'termpane'; el.style.display = 'none'; $('#termHost').appendChild(el);
-  const term = new Terminal({ cursorBlink: true, fontSize: 13, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', scrollback: 5000, theme: { background: cssVar('--panel') || '#111', foreground: cssVar('--ink') || '#eee' } });
+  const term = new Terminal({ cursorBlink: true, fontSize: 13, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', scrollback: 5000, theme: termTheme() });
   const fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open(el);
   const ws = new WebSocket(`ws://${location.host}/ws/term/${info.id}`);
   const t = { term, fit, ws, el, info };

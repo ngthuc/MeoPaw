@@ -361,3 +361,17 @@ test('`meopaw reload` is the short form of `hooks reinstall`', () => {
   assert.equal(hooksInstalled(file).length, HOOK_EVENTS.length);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('the page ships the theme script and the controls for theme and collapsing panels', async () => {
+  const t = await startApp({ claudeDir: fakeClaudeDir() });
+  try {
+    const theme = await t.call('GET', '/theme.js');
+    assert.equal(theme.status, 200);
+    assert.match(String(theme.text ?? theme.body ?? ''), /data-theme/);
+    const html = String((await t.call('GET', '/')).text ?? '');
+    assert.ok(html.indexOf('/theme.js') > 0 && html.indexOf('/theme.js') < html.indexOf('/app.js'), 'theme.js loads first');
+    for (const a of ['system', 'dark', 'light']) assert.match(html, new RegExp(`data-act="theme" data-a="${a}"`));
+    for (const a of ['colSide', 'colPanel', 'colSk']) assert.match(html, new RegExp(`data-act="${a}"`));
+    assert.match(html, /id="pcontent"/);
+  } finally { await t.cleanup(); }
+});

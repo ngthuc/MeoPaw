@@ -125,7 +125,8 @@ function renderAll() {
   app.classList.toggle('skmode', ui.view === 'skills');
   app.classList.toggle('taskmode', ui.view === 'tasks');
   app.classList.toggle('localmode', ui.view === 'local');
-  app.classList.toggle('nopanel', ui.view !== 'chat');
+  app.classList.toggle('nopanel', ui.view !== 'chat' && ui.view !== 'local');
+  renderPrefs();
   renderRooms();
   if (ui.view === 'chat') { renderHead(); renderLog(); renderComp(); renderPanel(); }
   else if (ui.view === 'tasks') renderTasks();
@@ -135,17 +136,17 @@ function renderAll() {
 function renderRooms() {
   const last = [...(msgs.get('group') || [])].reverse().find((m) => m.role !== 'sys');
   let h = `<div class="sec">Phòng nhóm</div>
-  <button class="room ${ui.view === 'chat' && isGroup() ? 'sel' : ''}" data-act="open" data-a="group">${av('#', 34, true)}<span class="t"><span class="n">tổng-hợp-báo-cáo</span><span class="p">${esc(last ? (last.who ? last.who + ': ' : '') + last.text : 'Phòng tổng hợp')}</span></span></button>
+  <button class="room ${ui.view === 'chat' && isGroup() ? 'sel' : ''}" data-act="open" data-a="group" title="tổng-hợp-báo-cáo">${av('#', 34, true)}<span class="t"><span class="n">tổng-hợp-báo-cáo</span><span class="p">${esc(last ? (last.who ? last.who + ': ' : '') + last.text : 'Phòng tổng hợp')}</span></span></button>
   <div class="sec"><span>Agent · ${S.agents.length}</span></div>`;
   for (const a of S.agents) {
-    h += `<button class="room ${ui.view === 'chat' && ui.room === a.name ? 'sel' : ''}" data-act="open" data-a="${esc(a.name)}">${av(a.name, 34)}<span class="t"><span class="n">@${esc(a.name)}<span class="dot ${a.status === 'working' ? 'work' : 'idle'}" title="${a.status === 'working' ? 'Đang chạy' : 'Sẵn sàng'}"></span>${a.pending ? '<span class="chip warn" title="Có thao tác đang chờ bạn cho phép">chờ duyệt</span>' : ''}</span><span class="p">${esc(a.role)}</span></span></button>`;
+    h += `<button class="room ${ui.view === 'chat' && ui.room === a.name ? 'sel' : ''}" data-act="open" data-a="${esc(a.name)}" title="@${esc(a.name)}">${av(a.name, 34)}<span class="t"><span class="n">@${esc(a.name)}<span class="dot ${a.status === 'working' ? 'work' : 'idle'}" title="${a.status === 'working' ? 'Đang chạy' : 'Sẵn sàng'}"></span>${a.pending ? '<span class="chip warn" title="Có thao tác đang chờ bạn cho phép">chờ duyệt</span>' : ''}</span><span class="p">${esc(a.role)}</span></span></button>`;
   }
   const live = typeof L === 'undefined' ? [] : L.live.filter((x) => !x.own);
   if (live.length) {
     h += `<div class="sec"><span>Phiên trên máy · ${live.length}</span></div>`;
     for (const x of live) {
       const sel = ui.view === 'local' && L.sel === 'live:' + x.sessionId;
-      h += `<button class="room ${sel ? 'sel' : ''}" data-act="openLive" data-a="${esc(x.sessionId)}">${av(x.name, 34)}<span class="t"><span class="n">${esc(x.name)}<span class="dot ${x.status === 'busy' ? 'work' : 'idle'}" title="${x.status === 'busy' ? 'Đang làm' : 'Rảnh'}"></span></span><span class="p">${esc(x.cwd.split('/').filter(Boolean).slice(-2).join('/') || x.cwd)}</span></span></button>`;
+      h += `<button class="room ${sel ? 'sel' : ''}" data-act="openLive" data-a="${esc(x.sessionId)}" title="${esc(x.name)}">${av(x.name, 34)}<span class="t"><span class="n">${esc(x.name)}<span class="dot ${x.status === 'busy' ? 'work' : 'idle'}" title="${x.status === 'busy' ? 'Đang làm' : 'Rảnh'}"></span></span><span class="p">${esc(x.cwd.split('/').filter(Boolean).slice(-2).join('/') || x.cwd)}</span></span></button>`;
     }
   }
   $('#rooms').innerHTML = h;
@@ -153,7 +154,7 @@ function renderRooms() {
 
 function renderHead() {
   const mob = '<button class="btn ghost mob" data-act="toggleSide" aria-label="Mở danh sách phòng">Menu</button>';
-  const pbtn = '<button class="btn mob" data-act="togglePanel">Bảng phụ</button>';
+  const pbtn = '<button class="btn pb" data-act="togglePanel">Bảng phụ</button>';
   if (isGroup()) {
     $('#head').innerHTML = `${mob}${av('#', 36, true)}<div class="ti"><h2>tổng-hợp-báo-cáo</h2><div class="sub">${S.agents.length} agent · dùng @tên để giao việc (tạo task), /report để tổng hợp</div></div>
     <div class="stack" aria-hidden="true">${S.agents.slice(0, 5).map((a) => av(a.name, 26)).join('')}</div>
@@ -236,7 +237,7 @@ function renderPanel() {
   let tab = g ? ui.gtab : ui.tab;
   if (!tabs.some((t) => t[0] === tab)) tab = tabs[0][0];
   const keep = $('#pbody')?.scrollTop || 0, keepTab = renderPanel.tab;
-  let h = `<div class="tabs" role="tablist">${tabs.map((t) => `<button role="tab" class="${t[0] === tab ? 'sel' : ''}" data-act="tab" data-a="${t[0]}">${t[1]}${t[2] !== '' ? `<span class="cnt">${t[2]}</span>` : ''}</button>`).join('')}</div><div class="pbody" id="pbody">`;
+  let h = `<div class="tabs" role="tablist">${tabs.map((t) => `<button role="tab" class="${t[0] === tab ? 'sel' : ''}" data-act="tab" data-a="${t[0]}">${t[1]}${t[2] !== '' ? `<span class="cnt">${t[2]}</span>` : ''}</button>`).join('')}<button class="btn ghost sm colb pcol" data-act="colPanel" aria-label="Thu gọn bảng phụ" title="Thu gọn bảng phụ"></button></div><div class="pbody" id="pbody">`;
   const hasFocus = document.activeElement && $('#panel').contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
   if (hasFocus && renderPanel.sig === tab + (a ? a.name : 'g')) return; // do not rebuild while the user types in the panel
   if (tab === 'files') {
@@ -262,7 +263,7 @@ function renderPanel() {
     h += S.agents.map((x) => `<div class="item"><div class="r"><span style="display:flex;gap:8px;align-items:center">${av(x.name, 24)}<span><span class="nm">@${esc(x.name)}</span><br><span class="mt">${esc(x.role)}</span></span></span><button class="btn sm" data-act="open" data-a="${esc(x.name)}">Mở</button></div></div>`).join('') || '<div class="empty">Chưa có agent</div>';
   }
   renderPanel.sig = tab + (a ? a.name : 'g');
-  $('#panel').innerHTML = h + '</div>';
+  $('#pcontent').innerHTML = h + '</div>';
   if ($('#pbody')) $('#pbody').scrollTop = keepTab === renderPanel.sig ? keep : 0;
   renderPanel.tab = renderPanel.sig;
   const d = $('#drop');
@@ -361,6 +362,18 @@ function renderSkEd() {
    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="skSave">${isNew ? 'Tạo skill' : 'Lưu thay đổi'}</button>${isNew ? '' : '<button class="btn danger" id="skDel" data-act="skDel">Xóa skill</button>'}</div>`;
   const nm = $('#skName'); if (isNew) nm.addEventListener('input', () => { $('#skPath').textContent = `skills/${nm.value || '<tên>'}/SKILL.md`; });
 }
+/* ---------- display preferences: theme and collapsed panels ---------- */
+function renderPrefs() {
+  const app = $('#app');
+  for (const [k, attr] of [['side', 'sidec'], ['panel', 'panelc'], ['list', 'listc'], ['sk', 'skc']]) { if (Prefs[k]) app.dataset[attr] = '1'; else delete app.dataset[attr]; }
+  document.querySelectorAll('.seg [data-act=theme]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.a === Prefs.theme)));
+  const lab = Prefs.side ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên';
+  const cs = $('.colside'); if (cs) { cs.title = lab; cs.setAttribute('aria-label', lab); }
+}
+function setPref(k, v) { Prefs[k] = v; savePrefs(); renderPrefs(); }
+function setTheme(t) { Prefs.theme = THEMES.includes(t) ? t : 'system'; savePrefs(); applyTheme(); renderPrefs(); if (typeof retheme === 'function') retheme(); }
+window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (Prefs.theme === 'system' && typeof retheme === 'function') retheme(); });
+
 function setView(v) {
   ui.view = v; $('#app').dataset.side = '';
   renderLog.force = true; renderAll();
@@ -387,6 +400,11 @@ async function upload(list) {
 const acts = {
   open: (a) => openRoom(a),
   view: (a) => (a === 'chat' ? openRoom(ui.room) : (closeModal(), setView(a))),
+  theme: (a) => setTheme(a),
+  colSide: () => setPref('side', !Prefs.side),
+  colPanel: () => setPref('panel', !Prefs.panel),
+  colList: () => setPref('list', !Prefs.list),
+  colSk: () => setPref('sk', !Prefs.sk),
   toggleSide: () => { const e = $('#app'); e.dataset.side = e.dataset.side === 'open' ? '' : 'open'; },
   togglePanel: () => { const e = $('#app'); e.dataset.panel = e.dataset.panel === 'open' ? '' : 'open'; },
   tab: (a) => { if (isGroup()) ui.gtab = a; else ui.tab = a; renderPanel.sig = ''; renderPanel(); },
