@@ -1,72 +1,110 @@
 # MeoPaw
 
-**Meow Personal Agent Workstation**: không gian làm việc cá nhân để quản lý nhiều AI agent như các phòng chat, chạy ngay trên máy của bạn.
+**Meow Personal Agent Workstation**: không gian làm việc cá nhân để quản lý nhiều AI agent như các phòng chat, chạy ngay trên máy của bạn bằng một lệnh.
 
-> Trạng thái: giai đoạn thiết kế. Giao diện mẫu đã có, phần kết nối [Claude Agent SDK](https://docs.claude.com/en/api/agent-sdk/overview) thật đang được lên kế hoạch.
+```bash
+npx meopaw@latest
+```
 
-## Ý tưởng
+MeoPaw mở một server local, in ra địa chỉ có token và mở giao diện web. Mỗi agent có một phòng chat kiểu terminal, có một phòng nhóm để giao việc và tổng hợp báo cáo, cùng bảng quản lý tệp, thư mục, artifacts, skill và task.
 
-Mỗi agent là một "người dùng" trong phòng chat. Bạn nhắn yêu cầu, agent trả lời và làm việc như trong terminal: đọc tệp, chạy lệnh, viết tài liệu. Một phòng nhóm chung giúp bạn giao việc cho nhiều agent và tổng hợp báo cáo ở một nơi.
+> Trạng thái: bản MVP (0.1). Các phần chưa làm được liệt kê ở mục [Chưa có](#chưa-có).
 
 ## Nguyên tắc
 
-- **Plug-and-play:** một lệnh duy nhất, không cài gì thêm.
+- **Plug-and-play:** không cài gì thêm. Công cụ Claude Code đi kèm gói [Claude Agent SDK](https://docs.claude.com/en/api/agent-sdk/overview).
+- **Dùng gói đăng ký của chính bạn:** MeoPaw không đọc, lưu hay chuyển tiếp thông tin đăng nhập. Xác thực do Claude Code trên máy bạn đảm nhận.
+- **Đọc context local:** agent làm việc trong thư mục bạn chọn, đọc `CLAUDE.md` của dự án.
+- **Không thu thập dữ liệu:** không telemetry, không có máy chủ riêng, giao diện không tải tài nguyên từ ngoài. Dữ liệu trên máy là của bạn, MeoPaw chỉ cung cấp công cụ.
+- **Chỉ chạy local:** server chỉ nghe `127.0.0.1`.
 
-  ```bash
-  npx meopaw@latest [options]
-  ```
+## Bắt đầu nhanh
 
-- **Như terminal của Claude CLI, có thêm giao diện quản lý:** agent, task, skill, MCP và context nằm chung một chỗ.
-- **Dùng gói đăng ký của chính bạn:** MeoPaw không đọc, lưu hay chuyển tiếp thông tin đăng nhập. Việc xác thực do Claude Agent SDK và Claude Code trên máy bạn đảm nhận.
-- **Đọc context local:** làm việc trực tiếp với thư mục, `CLAUDE.md` và skill trên máy bạn.
-- **Không thu thập dữ liệu:** MeoPaw không có telemetry, không có máy chủ riêng, không gửi dữ liệu đi đâu. Dữ liệu trên máy là của bạn, MeoPaw chỉ cung cấp công cụ.
-- **Mọi thứ nằm trên máy bạn:** dữ liệu lưu ở `~/.meopaw`, server chỉ nghe `127.0.0.1`.
+Yêu cầu Node.js 20 trở lên và một phiên Claude Code đã đăng nhập (`claude login`).
 
-## Tính năng dự kiến
-
-- **Phòng chat riêng cho mỗi agent**: gửi yêu cầu, xem từng bước công cụ (`Read`, `Write`, `Bash`, `Skill`), duyệt hoặc từ chối thao tác nhạy cảm, dừng agent giữa chừng.
-- **Tạo agent như tạo user**: tên người dùng chính là tên agent, kèm vai trò, model, chế độ quyền, thư mục làm việc và system prompt.
-- **Phòng nhóm tổng hợp báo cáo**: dùng `@tên-agent` để giao việc, `/report` để tổng hợp tình hình các agent. Hỗ trợ một hoặc nhiều người cùng tham gia.
-- **Kho skill**: tạo, sửa, nhập và gán skill (`.claude/skills/<tên>/SKILL.md`) cho từng agent, hoặc nạp ngay trong phòng chat.
-- **Task scheduler**: orchestrator phân rã việc, hàng đợi có ưu tiên, phụ thuộc, giới hạn đồng thời và thử lại.
-- **MCP hai chiều**: quản lý MCP server cho agent, và MCP của chính MeoPaw để Claude gọi ngược lại (gửi tin vào phòng, tạo task, xin duyệt, đăng artifact).
-- **Trình xem tích hợp**: Markdown, HTML (cô lập trong sandbox), PDF và Excalidraw, chạy offline.
-- **Terminal thô (tùy chọn)**: mở `claude` trong một tab terminal để tự thao tác.
-- **Panel quản lý của mỗi phòng**: tệp đã tải lên, thư mục được truy cập (đọc hoặc ghi), artifacts do agent tạo ra, cấu hình agent.
-
-## Kiến trúc dự kiến
-
-```
-Trình duyệt (giao diện chat) ⇄ WebSocket ⇄ Server Node/TypeScript (chỉ nghe 127.0.0.1)
-                                              ├─ Danh sách agent, skill, phòng (SQLite)
-                                              ├─ Mỗi agent một thư mục riêng và .claude/skills
-                                              ├─ query() của Claude Agent SDK, giữ session để nối ngữ cảnh
-                                              └─ Kho tệp: uploads/ và outputs/ (artifacts)
+```bash
+cd thư-mục-dự-án-của-bạn
+npx meopaw@latest
 ```
 
-## Chạy local và xác thực
+Thử giao diện mà không gọi Claude:
 
-MeoPaw được thiết kế để chạy cá nhân trên máy của bạn:
+```bash
+npx meopaw@latest --mock
+```
 
-- Server chỉ nên nghe `127.0.0.1`, không mở ra mạng LAN hay internet.
-- SDK dùng thông tin đăng nhập Claude Code đã có trên máy (`claude login`), hoặc `ANTHROPIC_API_KEY`. Không cần đăng nhập riêng vào giao diện chat.
-- Nếu đặt `ANTHROPIC_API_KEY`, yêu cầu có thể được tính phí theo API thay vì gói đăng ký.
-- Để chia sẻ cho người khác dùng, hãy chuyển sang API key. Xem điều khoản hiện hành của Anthropic về việc dùng gói đăng ký với Agent SDK tại [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance).
+### Tùy chọn
 
-## Lưu ý an toàn
+| Tùy chọn | Ý nghĩa |
+|---|---|
+| `--port <số>` | Cổng ưu tiên, mặc định 7777, tự tăng nếu bận |
+| `--cwd <thư mục>` | Thư mục làm việc mặc định cho agent mới, mặc định là thư mục hiện tại |
+| `--data <thư mục>` | Nơi lưu dữ liệu, mặc định `~/.meopaw` (hoặc biến `MEOPAW_HOME`) |
+| `--concurrency <số>` | Số task chạy đồng thời tối đa, mặc định 2 |
+| `--max-turns <số>` | Giới hạn số lượt gọi công cụ cho mỗi yêu cầu |
+| `--user-settings` | Nạp thêm cài đặt, skill và hook cá nhân trong `~/.claude` |
+| `--no-open` | Không tự mở trình duyệt |
+| `--mock` | Chế độ mô phỏng, không gọi Claude |
 
-Agent có công cụ `Bash` và `Write` sẽ chạy lệnh và ghi tệp trên máy bạn.
+## Tính năng
 
-- Giữ chế độ quyền mặc định (hỏi trước khi ghi hoặc chạy lệnh).
-- Chỉ cấp những thư mục cần thiết.
-- Cân nhắc chạy agent trong container hoặc sandbox khi làm việc với dữ liệu quan trọng.
+- **Phòng chat riêng cho mỗi agent:** gửi yêu cầu, xem từng bước công cụ (`Read`, `Write`, `Bash`, `Skill`...), duyệt hoặc từ chối thao tác nhạy cảm, dừng giữa chừng (nút Dừng hoặc Esc). Hội thoại nối tiếp qua `resume`, lệnh `/clear` bắt đầu phiên mới. Yêu cầu gửi khi agent bận sẽ xếp hàng.
+- **Tạo agent như tạo user:** tên người dùng chính là tên agent, kèm vai trò, model, chế độ quyền, thư mục làm việc và system prompt.
+- **Phòng nhóm:** `@agent nội dung` tạo task giao cho agent, `/report` tổng hợp tình hình. Khi task xong, agent tự đăng báo cáo vào phòng nhóm.
+- **Task scheduler:** độ ưu tiên, phụ thuộc giữa các task, giới hạn đồng thời, mỗi agent chạy một task một lúc, tự thử lại khi lỗi. Task được lưu lại và nhặt lại khi khởi động.
+- **Kho skill:** mỗi skill là một thư mục `SKILL.md`. Tạo, sửa, xóa, nhập từ tệp `.md`, gán cho từng agent. MeoPaw đóng gói skill của agent thành một plugin cục bộ, không ghi gì vào thư mục dự án của bạn.
+- **MCP cho Claude gọi ngược lại:** mỗi agent có sẵn server `meopaw` với các công cụ `post_message`, `list_agents`, `create_task`, `list_tasks`, `read_task_result`. Nhờ vậy một agent "orchestrator" có thể tự phân rã việc và giao cho agent khác.
+- **Panel của mỗi phòng:** tệp tải lên, thư mục được truy cập (đọc hoặc ghi), artifacts, cấu hình agent.
+- **Trình xem:** Markdown, HTML (chạy trong khung cô lập), PDF, ảnh, văn bản.
 
-## Lộ trình
+## Dữ liệu nằm ở đâu
 
-1. Server cầu nối: một agent chạy `query()` thật, hiển thị luồng sự kiện, nút dừng và duyệt quyền.
-2. Quản lý agent, ghi skill ra đĩa, tải tệp lên, nhận diện artifacts, lưu dữ liệu.
-3. Phòng nhóm: giao việc bằng `@agent`, báo cáo tự động, tổng hợp.
-4. Giới hạn chi phí, nhật ký sự kiện, sandbox cho từng agent.
+```
+~/.meopaw/
+├── state.json            agent và task
+├── rooms/<phòng>.jsonl   lịch sử chat
+├── skills/<tên>/SKILL.md kho skill
+├── agents/<tên>/uploads  tệp bạn tải lên
+├── agents/<tên>/outputs  artifacts agent tạo ra
+└── group/                tệp và artifacts của phòng nhóm
+```
+
+Tất cả là tệp thường, bạn có thể xem, sao lưu hoặc xóa trực tiếp. Phiên hội thoại của Claude do Claude Code lưu theo cách mặc định của nó.
+
+## Bảo mật
+
+MeoPaw điều khiển agent có thể chạy lệnh và ghi tệp, nên server được khóa chặt:
+
+- Chỉ nghe `127.0.0.1`. Mọi yêu cầu cần token ngẫu nhiên (cookie `HttpOnly`, `SameSite=Strict`), kiểm tra header `Host` và `Origin` cho cả REST và WebSocket, chống tấn công từ trang web khác (CSRF, DNS rebinding).
+- Giao diện có Content-Security-Policy chặt, không nạp script hay phông chữ từ bên ngoài.
+- Tệp do agent tạo (HTML, SVG...) được phục vụ kèm `sandbox` và chạy trong iframe cô lập, không đọc được dữ liệu của MeoPaw.
+- Tải lên và tải xuống chống thoát thư mục (path traversal), giới hạn 100 MB mỗi tệp.
+- Mặc định ở chế độ “hỏi trước”: ghi tệp và chạy lệnh cần bạn bấm Cho phép. Thư mục đặt “chỉ đọc” chặn `Write` và `Edit`; đường dẫn ngoài các thư mục được cấp bị từ chối.
+
+Giới hạn cần biết: lệnh `Bash` không bị chặn theo thư mục. Khi bạn cho phép một lệnh, nó chạy với quyền của tài khoản bạn. Hãy đọc lệnh trước khi duyệt, và cân nhắc dùng container nếu làm việc với dữ liệu quan trọng.
+
+Nếu biến `ANTHROPIC_API_KEY` được đặt, yêu cầu có thể bị tính phí theo API thay vì gói đăng ký, MeoPaw sẽ cảnh báo khi khởi động. Xem điều khoản hiện hành về việc dùng gói đăng ký với Agent SDK tại [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance). MeoPaw được thiết kế cho một người dùng trên máy của chính họ.
+
+## Chưa có
+
+- Trình xem Excalidraw (hiện mở được tệp `.excalidraw` dưới dạng văn bản).
+- Tab terminal thô để mở `claude` tương tác (PTY).
+- Chạy agent trong container hoặc sandbox riêng.
+- Máy chủ MCP qua HTTP cho Claude Code chạy ngoài MeoPaw.
+- Lưu trữ SQLite (hiện dùng tệp JSON và JSONL).
+- Giao việc theo lịch (cron).
+
+## Phát triển
+
+```bash
+git clone https://github.com/ngthuc/meopaw
+cd meopaw
+npm install
+npm test          # kiểm thử chạy ở chế độ mô phỏng, không gọi Claude
+npm run start:mock
+```
+
+Mã nguồn: `bin/` (điểm vào CLI), `src/` (server, runner, scheduler, skill, engine), `web/` (giao diện, không cần bước build), `skills/` (skill khởi đầu), `test/`.
 
 ## Quy tắc commit và pull request
 
