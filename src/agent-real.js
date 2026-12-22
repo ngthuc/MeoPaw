@@ -2,6 +2,7 @@ import path from 'node:path';
 import { expandHome, within, clip } from './util.js';
 import { Skills } from './skills.js';
 import { VERSION } from './version.js';
+import { showFile, ShowError } from './showfile.js';
 
 const AUTO_ALLOW = new Set(['Read', 'Glob', 'Grep', 'Skill', 'TodoWrite', 'Task', 'Agent']);
 const PATH_TOOLS = { Read: 'file_path', Write: 'file_path', Edit: 'file_path', NotebookEdit: 'notebook_path', Glob: 'path', Grep: 'path' };
@@ -36,7 +37,7 @@ export function checkPath(roots, cwd, tool, input) {
   return null;
 }
 
-function buildMcp({ sdk, z, app, agent }) {
+function buildMcp({ sdk, z, app, agent, room, roots, cwd }) {
   const { createSdkMcpServer, tool } = sdk;
   const text = (t) => ({ content: [{ type: 'text', text: t }] });
   return createSdkMcpServer({
@@ -61,6 +62,15 @@ function buildMcp({ sdk, z, app, agent }) {
         } catch (e) { return { ...text(String(e.message)), isError: true }; }
       }),
       tool('list_tasks', 'Liệt kê các task và trạng thái.', {}, async () => text(JSON.stringify(app.store.state.tasks.slice(-50).map((t) => ({ id: t.id, title: t.title, agent: t.agent, status: t.status }))))),
+      tool('show_file', 'Mở một tệp trong trình xem của MeoPaw để người dùng xem (Markdown, HTML, PDF, ảnh, văn bản). Dùng khi người dùng muốn xem hoặc mở một tệp, thay vì mở ứng dụng ngoài. Nhận đường dẫn tới tệp nằm trong các thư mục bạn được cấp, tệp không cần nằm trong outputs. Kết quả là một nút mở tệp trong phòng chat.', {
+        path: z.string().min(1).describe('Đường dẫn tuyệt đối hoặc tương đối với thư mục làm việc'),
+        note: z.string().max(300).optional().describe('Một dòng ngắn nói tệp này là gì')
+      }, async ({ path: p, note }) => {
+        try {
+          const r = showFile({ store: app.store, roots, cwd, agent: agent.name, room, raw: p, note });
+          return text(`Đã hiện nút mở "${r.name}" trong phòng chat. Người dùng bấm vào đó để xem.`);
+        } catch (e) { return { ...text(e instanceof ShowError ? e.message : 'Không mở được tệp.'), isError: true }; }
+      }),
       tool('read_task_result', 'Đọc kết quả của một task đã xong.', { id: z.string() }, async ({ id }) => {
         const t = app.store.state.tasks.find((x) => x.id === id);
         return text(t ? JSON.stringify({ status: t.status, result: t.result || '' }) : 'Không tìm thấy task.');
@@ -82,6 +92,7 @@ export async function runTurn({ runner, store, agent, prompt, room, abort, opts,
     agent.system,
     `Thư mục outputs của bạn: ${store.outputsDir(agent.name)}. Lưu mọi sản phẩm (báo cáo, tệp) vào đó để người dùng xem trong giao diện.`,
     `Thư mục tệp người dùng tải lên: ${store.uploadsDir(agent.name)}.`,
+    'Muốn cho người dùng xem một tệp (ở bất kỳ thư mục nào bạn được cấp), gọi mcp__meopaw__show_file với đường dẫn của tệp. Đừng mở ứng dụng ngoài như xdg-open hay code: MeoPaw đã có trình xem Markdown, HTML, PDF và ảnh.',
     'Bạn là một agent trong MeoPaw. Dùng công cụ mcp__meopaw__* để báo cáo vào phòng nhóm hoặc giao việc cho agent khác khi cần.'
   ].filter(Boolean).join('\n\n');
 
@@ -95,7 +106,7 @@ export async function runTurn({ runner, store, agent, prompt, room, abort, opts,
     permissionMode: agent.perm || 'default',
     includePartialMessages: true,
     abortController: abort,
-    mcpServers: { meopaw: buildMcp({ sdk, z, app, agent }) },
+    mcpServers: { meopaw: buildMcp({ sdk, z, app, agent, room, roots, cwd }) },
     canUseTool: async (tool, input, o) => {
       if (tool.startsWith('mcp__meopaw__')) return { behavior: 'allow', updatedInput: input };
       const why = checkPath(roots, cwd, tool, input || {});

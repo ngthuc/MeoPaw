@@ -194,6 +194,7 @@ function renderLog() {
   for (const m of list) {
     if (m.role === 'sys') { h += `<div class="ln sys" ${m.error ? 'style="color:var(--bad)"' : ''}>— ${esc(m.text)} —</div>`; continue; }
     if (m.role === 'approval') { h += approvalHTML(m); continue; }
+    if (m.role === 'file') { h += fileCardHTML(m, ui.room); continue; }
     if (term) {
       if (m.role === 'user') h += `<div class="ln u"><span class="pr">❯</span>${linkify(esc(m.text))}${m.from ? `<span class="from">${m.from === 'group' ? 'từ #tổng-hợp' : 'task ' + esc(m.taskId || '')}</span>` : ''}</div>`;
       else if (m.role === 'think') h += `<div class="ln th">✻ ${esc(m.text)}</div>`;
@@ -311,8 +312,20 @@ function openModal(title, body, foot, wide) {
 }
 function closeModal() { $('#modal').classList.remove('open'); $('#modal').innerHTML = ''; }
 
-async function openViewer(owner, kind, name) {
-  const url = fileUrl(owner, kind, name), ext = (name.split('.').pop() || '').toLowerCase();
+/* a file an agent chose to show: a card with the name, size, folder and an open button */
+function fileCardHTML(m, room) {
+  const dir = (p) => { const parts = String(p || '').split('/').filter(Boolean); parts.pop(); return parts.slice(-2).join('/'); };
+  return (m.files || []).map((f, i) => {
+    const url = `/api/shown/${encodeURIComponent(room)}/${encodeURIComponent(m.id)}/${i}`;
+    return `<div class="ln fl"><div class="fi"><span class="fn">${esc(f.name)}</span><span class="mt">${fmtS(f.size)}${dir(f.path) ? ' · ' + esc(dir(f.path)) : ''}${m.who ? ' · @' + esc(m.who) : ''}</span>${i === 0 && m.text ? `<span class="mt">${esc(m.text)}</span>` : ''}</div>
+      <div class="fa"><button class="btn sm pri" data-act="viewShown" data-a="${esc(room)}|${esc(m.id)}|${i}|${encodeURIComponent(f.name)}">Mở</button><a class="btn sm" href="${url}" download="${esc(f.name)}">Tải xuống</a></div></div>`;
+  }).join('');
+}
+
+async function openViewer(owner, kind, name) { return openViewerAt(fileUrl(owner, kind, name), name); }
+
+async function openViewerAt(url, name) {
+  const ext = (name.split('.').pop() || '').toLowerCase();
   const foot = `<a class="btn" href="${url}" target="_blank" rel="noopener">Mở tab mới</a><a class="btn" href="${url}" download="${esc(name)}">Tải xuống</a><button class="btn pri" data-act="close">Xong</button>`;
   if (['html', 'htm'].includes(ext)) return openModal(name, `<div class="viewer"><p class="hint" style="margin:0">Trang HTML chạy trong khung cô lập, không truy cập được dữ liệu của MeoPaw.</p><iframe sandbox="allow-scripts" src="${url}" title="${esc(name)}"></iframe></div>`, foot, true);
   if (ext === 'pdf') return openModal(name, `<div class="viewer"><iframe src="${url}" title="${esc(name)}"></iframe></div>`, foot, true);
@@ -414,6 +427,7 @@ const acts = {
   fill: (a) => { const e = $('#in'); e.value = a; e.focus(); autosize(); showCmds(); },
   decide: (a) => { const [id, v] = a.split('|'); act(() => api('POST', `/api/approvals/${id}`, { allow: v === '1' })); },
   report: () => act(() => api('POST', '/api/report', {})),
+  viewShown: (a) => { const [room, id, idx, name] = a.split('|'); openViewerAt(`/api/shown/${encodeURIComponent(room)}/${encodeURIComponent(id)}/${idx}`, decodeURIComponent(name)); },
   viewFile: (a) => { const [o, k, n] = a.split('|'); openViewer(o, k, decodeURIComponent(n)); },
   rawToggle: (a, el) => { const t = decodeURIComponent(a); $('#modal .viewer').innerHTML = `<pre class="code" style="white-space:pre-wrap">${esc(t)}</pre>`; el.remove(); },
   delFile: async (a) => { const [o, k, n] = a.split('|'); await act(() => api('DELETE', fileUrl(o, k, decodeURIComponent(n)))); },
