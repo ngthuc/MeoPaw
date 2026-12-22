@@ -8,6 +8,7 @@ import { startApp, until } from './helpers.js';
 import { LocalClaude } from '../src/claude-local.js';
 import { installHooks, uninstallHooks, hooksInstalled, HOOK_EVENTS } from '../src/hooks.js';
 import { loadPty } from '../src/pty.js';
+import { parseArgs, hooksCli, DEFAULT_PORT } from '../src/cli.js';
 
 const SID = '11111111-1111-4111-8111-111111111111';
 const DEAD = '22222222-2222-4222-8222-222222222222';
@@ -246,4 +247,19 @@ test('vendor assets for the terminal are served from the package, not a CDN', as
     assert.equal((await t.call('GET', '/vendor/evil.js')).status, 404);
     assert.equal((await t.call('GET', '/vendor/../package.json')).status, 404);
   } finally { await t.cleanup(); }
+});
+
+test('default port has five digits, can be overridden, and hooks use the same default', () => {
+  assert.equal(DEFAULT_PORT, 17777);
+  assert.equal(parseArgs([]).port, DEFAULT_PORT);
+  assert.equal(parseArgs(['--port', '8080']).port, 8080);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meopaw-port-'));
+  const claudeDir = path.join(dir, 'c');
+  hooksCli(['install', '--claude-dir', claudeDir, '--data', path.join(dir, 'd')], () => {});
+  assert.match(fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8'), /http:\/\/127\.0\.0\.1:17777\/api\/hook/);
+  hooksCli(['install', '--port', '8080', '--claude-dir', claudeDir, '--data', path.join(dir, 'd')], () => {});
+  const s = fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8');
+  assert.match(s, /:8080\/api\/hook/);
+  assert.doesNotMatch(s, /:17777\/api\/hook/);
+  fs.rmSync(dir, { recursive: true, force: true });
 });

@@ -8,6 +8,9 @@ import { expandHome } from './util.js';
 import { defaultClaudeDir } from './claude-local.js';
 import { HOOK_EVENTS, buildHooks, hooksInstalled, installHooks, loadHookToken, uninstallHooks } from './hooks.js';
 
+// Five digits, below the ranges operating systems hand out to outgoing connections, so it rarely collides.
+export const DEFAULT_PORT = 17777;
+
 const pkg = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8'));
 
 const HELP = `MeoPaw ${pkg.version} - Meow Personal Agent Workstation
@@ -16,7 +19,7 @@ Cách dùng:
   npx @ngthuc/meopaw@latest [tùy chọn]
 
 Tùy chọn:
-  --port <số>          Cổng ưu tiên (mặc định 7777, tự tăng nếu bận)
+  --port <số>          Cổng ưu tiên (mặc định ${DEFAULT_PORT}, tự tăng nếu bận)
   --cwd <thư mục>      Thư mục làm việc mặc định cho agent mới (mặc định: thư mục hiện tại)
   --data <thư mục>     Nơi lưu dữ liệu (mặc định: ~/.meopaw, hoặc biến MEOPAW_HOME)
   --concurrency <số>   Số task chạy đồng thời tối đa (mặc định 2)
@@ -36,7 +39,7 @@ MeoPaw chỉ nghe ở 127.0.0.1, không có telemetry và không gửi dữ li�
 Xác thực do Claude Code trên máy bạn đảm nhận (đăng nhập bằng "claude login").`;
 
 export function parseArgs(argv) {
-  const o = { port: 7777, cwd: process.cwd(), dataDir: process.env.MEOPAW_HOME || path.join(os.homedir(), '.meopaw'), open: true, mock: false, userSettings: false, concurrency: 2, maxTurns: 0 };
+  const o = { port: DEFAULT_PORT, cwd: process.cwd(), dataDir: process.env.MEOPAW_HOME || path.join(os.homedir(), '.meopaw'), open: true, mock: false, userSettings: false, concurrency: 2, maxTurns: 0 };
   const need = (i, flag) => { if (i + 1 >= argv.length) throw new Error(`Thiếu giá trị cho ${flag}`); return argv[i + 1]; };
   const num = (v, flag, min) => { const n = Number(v); if (!Number.isInteger(n) || n < min) throw new Error(`${flag} cần là số nguyên từ ${min}`); return n; };
   for (let i = 0; i < argv.length; i++) {
@@ -76,12 +79,12 @@ Phạm vi (--scope):
   project   <cwd>/.claude/settings.json
   local     <cwd>/.claude/settings.local.json
 
-Tùy chọn: --port (mặc định 7777, phải trùng cổng MeoPaw đang chạy), --cwd, --data, --claude-dir.
+Tùy chọn: --port (mặc định ${DEFAULT_PORT}, phải trùng cổng MeoPaw đang chạy), --cwd, --data, --claude-dir.
 install tạo bản sao lưu <tệp>.meopaw-backup lần đầu và chỉ thêm/xóa các hook của MeoPaw.
 Phiên Claude Code đang mở cần khởi động lại để nhận hook mới.`;
 
 export function hooksCli(argv, out = console.log) {
-  const o = { port: 7777, scope: 'user', cwd: process.cwd(), dataDir: process.env.MEOPAW_HOME || path.join(os.homedir(), '.meopaw'), claudeDir: defaultClaudeDir() };
+  const o = { port: DEFAULT_PORT, scope: 'user', cwd: process.cwd(), dataDir: process.env.MEOPAW_HOME || path.join(os.homedir(), '.meopaw'), claudeDir: defaultClaudeDir() };
   const [cmd, ...rest] = argv;
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i], v = rest[i + 1];
