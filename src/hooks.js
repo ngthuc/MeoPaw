@@ -152,6 +152,36 @@ export function hooksInstalled(file) {
   } catch { return []; }
 }
 
+/** Ports our hooks in this file point at (normally one). Empty when none are installed. */
+export function hooksPorts(file) {
+  try {
+    const s = readSettings(file);
+    const ports = new Set();
+    for (const ev of HOOK_EVENTS) for (const g of s.hooks?.[ev] || []) for (const h of g.hooks || []) {
+      if (!isOurs(h)) continue;
+      try { ports.add(Number(new URL(h.url).port)); } catch { /* not a URL */ }
+    }
+    return [...ports];
+  } catch { return []; }
+}
+
+/**
+ * Points the hooks that are already installed in these files at `port`. Files without MeoPaw hooks
+ * are left alone. Returns what changed, as [{ file, from: [ports], to }].
+ */
+export function syncHooks(files, { port, token }) {
+  const changed = [];
+  for (const file of files) {
+    if (!hooksInstalled(file).length) continue;
+    const from = hooksPorts(file);
+    if (from.length === 1 && from[0] === port && hooksInstalled(file).length === HOOK_EVENTS.length) continue;
+    uninstallHooks(file);
+    installHooks(file, { port, token });
+    changed.push({ file, from, to: port });
+  }
+  return changed;
+}
+
 export function installHooks(file, { port, token }) {
   const s = readSettings(file);
   if (s === null || typeof s !== 'object' || Array.isArray(s)) throw new Error(`${file} không phải một đối tượng JSON`);

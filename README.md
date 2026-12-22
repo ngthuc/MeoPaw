@@ -57,17 +57,18 @@ npx @ngthuc/meopaw@latest --mock
 
 | Tùy chọn | Ý nghĩa |
 |---|---|
-| `--port <số>` | Cổng ưu tiên, mặc định 7777, tự tăng nếu bận |
+| `--port <số>` | Cổng ưu tiên, mặc định 9898, tự tăng nếu bận |
 | `--cwd <thư mục>` | Thư mục làm việc mặc định cho agent mới (mặc định: thư mục hiện tại) |
 | `--data <thư mục>` | Nơi lưu dữ liệu, mặc định `~/.meopaw` (hoặc biến `MEOPAW_HOME`) |
 | `--concurrency <số>` | Số task chạy đồng thời tối đa, mặc định 2 |
 | `--max-turns <số>` | Giới hạn số lượt gọi công cụ cho mỗi yêu cầu |
 | `--user-settings` | Nạp thêm cài đặt, skill và hook cá nhân trong `~/.claude` |
+| `--sync-hooks` | Mỗi lần khởi động, chuyển hook MeoPaw đã cài sang đúng cổng đang chạy |
 | `--claude-dir <thư mục>` | Thư mục cấu hình Claude Code để đọc phiên và task, mặc định `~/.claude` (hoặc biến `CLAUDE_CONFIG_DIR`) |
 | `--no-open` | Không tự mở trình duyệt |
 | `--mock` | Chế độ mô phỏng, không gọi Claude |
 
-Các lệnh con: `meopaw hooks status|print|install|uninstall` để bật hoặc tắt hook (xem [RULE_AND_PLAN.md](RULE_AND_PLAN.md#làm-việc-với-claude-code-đang-chạy-trên-máy)).
+Các lệnh con: `meopaw reload` (chuyển hook sang cổng đang dùng), `meopaw hooks status|print|install|reinstall|uninstall` để bật hoặc tắt hook (xem [RULE_AND_PLAN.md](RULE_AND_PLAN.md#làm-việc-với-claude-code-đang-chạy-trên-máy)).
 
 ## Quyền riêng tư và bảo mật
 
