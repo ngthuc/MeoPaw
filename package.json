@@ -15,7 +15,7 @@
   "scripts": {
     "start": "node bin/meopaw.js",
     "start:mock": "node bin/meopaw.js --mock",
-    "test": "node --test \"test/*.test.js\""
+    "test": "node scripts/test.js"
   },
   "engines": {
     "node": ">=20"
