@@ -63,11 +63,12 @@ npx @ngthuc/meopaw@latest --mock
 | `--concurrency <số>` | Số task chạy đồng thời tối đa, mặc định 2 |
 | `--max-turns <số>` | Giới hạn số lượt gọi công cụ cho mỗi yêu cầu |
 | `--user-settings` | Nạp thêm cài đặt, skill và hook cá nhân trong `~/.claude` |
+| `--sync-hooks` | Mỗi lần khởi động, chuyển hook MeoPaw đã cài sang đúng cổng đang chạy |
 | `--claude-dir <thư mục>` | Thư mục cấu hình Claude Code để đọc phiên và task, mặc định `~/.claude` (hoặc biến `CLAUDE_CONFIG_DIR`) |
 | `--no-open` | Không tự mở trình duyệt |
 | `--mock` | Chế độ mô phỏng, không gọi Claude |
 
-Các lệnh con: `meopaw hooks status|print|install|uninstall` để bật hoặc tắt hook (xem [RULE_AND_PLAN.md](RULE_AND_PLAN.md#làm-việc-với-claude-code-đang-chạy-trên-máy)).
+Các lệnh con: `meopaw hooks status|print|install|reinstall|uninstall` để bật hoặc tắt hook (xem [RULE_AND_PLAN.md](RULE_AND_PLAN.md#làm-việc-với-claude-code-đang-chạy-trên-máy)).
 
 ## Quyền riêng tư và bảo mật
 

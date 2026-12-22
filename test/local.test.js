@@ -6,7 +6,7 @@ import path from 'node:path';
 import { WebSocket } from 'ws';
 import { startApp, until } from './helpers.js';
 import { LocalClaude } from '../src/claude-local.js';
-import { installHooks, uninstallHooks, hooksInstalled, HOOK_EVENTS } from '../src/hooks.js';
+import { installHooks, uninstallHooks, hooksInstalled, HOOK_EVENTS, hooksPorts, syncHooks } from '../src/hooks.js';
 import { loadPty } from '../src/pty.js';
 import { TurnRelay, BRIDGE_NAME } from '../src/bridge.js';
 import { parseArgs, hooksCli, DEFAULT_PORT } from '../src/cli.js';
@@ -297,5 +297,52 @@ test('default port is 9898, --port overrides it and hooks install follows the sa
   await hooksCli(['install', '--scope', 'user', '--claude-dir', dir, '--data', dir, '--port', '4000'], (l) => lines.push(l));
   const s = fs.readFileSync(path.join(dir, 'settings.json'), 'utf8');
   assert.match(s, /:4000\/api\/hook/); assert.doesNotMatch(s, /:9898\/api\/hook/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('hooks reinstall moves every installed scope to the new port and leaves other hooks alone', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meopaw-move-'));
+  const work = path.join(dir, 'work'); fs.mkdirSync(path.join(work, '.claude'), { recursive: true });
+  const user = path.join(dir, 'settings.json'), proj = path.join(work, '.claude', 'settings.json');
+  fs.writeFileSync(user, JSON.stringify({ theme: 'dark', hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo mine' }] }] } }));
+  const run = (args) => { const lines = []; hooksCli([...args, '--claude-dir', dir, '--data', dir, '--cwd', work], (l) => lines.push(l)); return lines.join('\n'); };
+  run(['install', '--port', '12279']);
+  run(['install', '--scope', 'project', '--port', '12279']);
+  assert.deepEqual(hooksPorts(user), [12279]);
+  assert.match(run(['status']), /trỏ tới cổng 12279/);
+
+  const out = run(['reinstall', '--port', '9898']);                   // no --scope: every scope that has hooks
+  assert.deepEqual(hooksPorts(user), [9898]); assert.deepEqual(hooksPorts(proj), [9898]);
+  assert.match(out, /12279 → 9898/);
+  const s = JSON.parse(fs.readFileSync(user, 'utf8'));
+  assert.equal(s.theme, 'dark');
+  assert.equal(hooksInstalled(user).length, HOOK_EVENTS.length);      // no duplicates left behind
+  assert.ok(s.hooks.Stop.some((g) => g.hooks.some((h) => h.command === 'echo mine')));
+
+  run(['reinstall', '--scope', 'user', '--port', '7000']);            // an explicit scope touches only that one
+  assert.deepEqual(hooksPorts(user), [7000]); assert.deepEqual(hooksPorts(proj), [9898]);
+
+  const fresh = fs.mkdtempSync(path.join(os.tmpdir(), 'meopaw-move2-'));
+  hooksCli(['reinstall', '--claude-dir', fresh, '--data', fresh, '--cwd', fresh], () => {});   // nothing installed yet: installs for user
+  assert.deepEqual(hooksPorts(path.join(fresh, 'settings.json')), [9898]);
+  for (const d of [dir, fresh]) fs.rmSync(d, { recursive: true, force: true });
+});
+
+test('--sync-hooks is a flag, off by default', () => {
+  assert.equal(parseArgs([]).syncHooks, false);
+  assert.equal(parseArgs(['--sync-hooks']).syncHooks, true);
+});
+
+test('syncHooks follows the running port, only where hooks already exist', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meopaw-sync-'));
+  const a = path.join(dir, 'a.json'), b = path.join(dir, 'b.json'), none = path.join(dir, 'none.json');
+  installHooks(a, { port: 12279, token: 't' });
+  installHooks(b, { port: 9898, token: 't' });
+  const done = syncHooks([a, b, none], { port: 9898, token: 't' });
+  assert.deepEqual(done.map((c) => [path.basename(c.file), c.from, c.to]), [['a.json', [12279], 9898]]);   // b already matches, none is left alone
+  assert.deepEqual(hooksPorts(a), [9898]); assert.deepEqual(hooksPorts(b), [9898]);
+  assert.equal(fs.existsSync(none), false);
+  assert.equal(hooksInstalled(a).length, HOOK_EVENTS.length);
+  assert.deepEqual(syncHooks([a, b], { port: 9898, token: 't' }), []);                                    // nothing to do the second time
   fs.rmSync(dir, { recursive: true, force: true });
 });
