@@ -107,7 +107,7 @@ Mã nguồn: `bin/` (điểm vào CLI), `src/` (server, runner, scheduler, skill
 Bản phát hành đi qua GitHub Actions bằng **OIDC Trusted Publishing** (không cần `NPM_TOKEN`) và **staged publish**: workflow chỉ đưa gói lên npm ở trạng thái chờ, chưa công khai. Người bảo trì duyệt bằng 2FA thì gói mới được phát hành.
 
 - `.github/workflows/ci.yml`: chạy `npm ci` và `npm test` (Node 20 và 22) cho mỗi pull request và mỗi lần đẩy lên `master`.
-- `.github/workflows/publish.yml`: chạy khi đẩy tag dạng `vX.Y.Z`. Workflow kiểm tra tag khớp `version` trong `package.json`, commit nằm trên `master` và `repository.url` đúng repo, rồi chạy test và `npm stage publish`. Bản tiền phát hành (có dấu `-`, ví dụ `0.2.0-rc.1`) dùng dist-tag `next`.
+- `.github/workflows/publish.yml`: chạy khi đẩy tag dạng `vX.Y.Z`. Version lấy từ tag (`v1.2.3` thành `1.2.3`) và được ghi vào `package.json` ngay trong workflow, không cần commit nâng version. Workflow kiểm tra định dạng tag, commit nằm trên `master` và `repository.url` đúng repo, rồi chạy test và `npm stage publish`. Bản tiền phát hành (có dấu `-`, ví dụ `0.2.0-rc.1`) dùng dist-tag `next`.
 
 ### Thiết lập một lần
 
@@ -148,8 +148,8 @@ Nên chọn thêm “Require two-factor authentication and disallow tokens” �
 ### Mỗi lần phát hành
 
 ```bash
-# 1. nâng version trong package.json, merge vào master qua pull request
-# 2. tag đúng commit trên master
+# 1. merge các thay đổi cần phát hành vào master
+# 2. tag đúng commit trên master, version lấy từ tag
 git fetch origin master
 git tag v1.0.1 origin/master
 git push origin v1.0.1
@@ -158,7 +158,7 @@ npm stage list @ngthuc/meopaw
 npm stage approve <stage-id>
 ```
 
-Cũng có thể duyệt ngay trên npmjs.com. Các lệnh `npm stage list`, `view`, `approve`, `reject` cần xác thực tương tác, không chạy được bằng OIDC trong CI. Bản `1.0.0` đã phát hành thủ công nên tag đầu tiên của workflow phải lớn hơn bản đó (ví dụ `v1.0.1`).
+Cũng có thể duyệt ngay trên npmjs.com. Các lệnh `npm stage list`, `view`, `approve`, `reject` cần xác thực tương tác, không chạy được bằng OIDC trong CI. Bản `1.0.0` đã phát hành thủ công nên tag đầu tiên của workflow phải lớn hơn bản đó (ví dụ `v1.0.1`). Không dùng lại version đã phát hành hoặc đang chờ duyệt. Vì version đến từ tag, trường `version` trong `package.json` trên `master` chỉ là giá trị tạm, bản đã phát hành mới là nguồn đúng.
 
 ## Quy trình nhánh và pull request
 

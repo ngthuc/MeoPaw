@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isSkillName } from './util.js';
+import { VERSION } from './version.js';
 
 const BUNDLED = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills');
 
@@ -79,7 +80,7 @@ export class Skills {
     const root = path.join(this.plugins, agent.name);
     fs.rmSync(root, { recursive: true, force: true });
     fs.mkdirSync(path.join(root, '.claude-plugin'), { recursive: true });
-    fs.writeFileSync(path.join(root, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'meopaw', version: '1.0.0', description: 'Skills quản lý bởi MeoPaw' }));
+    fs.writeFileSync(path.join(root, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'meopaw', version: VERSION, description: 'Skills quản lý bởi MeoPaw' }));
     const names = [];
     for (const n of agent.skills || []) {
       const src = path.join(this.dir, n);
