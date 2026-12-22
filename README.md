@@ -36,6 +36,7 @@ MeoPaw mở một server local, in ra địa chỉ có token rồi mở giao di�
 - **MCP tích hợp sẵn:** agent gọi ngược lại MeoPaw để đăng tin, xem agent khác và tạo task.
 - **Panel mỗi phòng:** tệp tải lên, thư mục được truy cập, artifacts, cấu hình agent.
 - **Trình xem:** Markdown, HTML (khung cô lập), PDF, ảnh, văn bản.
+- **Claude Code trên máy:** liệt kê các phiên `claude` đang chạy cùng task của chúng, nhắn tin cho phiên đó, xem hoạt động trực tiếp qua hook và duyệt quyền từ web, hoặc mở terminal `claude` ngay trong MeoPaw.
 
 ## Bắt đầu nhanh
 
@@ -62,8 +63,11 @@ npx @ngthuc/meopaw@latest --mock
 | `--concurrency <số>` | Số task chạy đồng thời tối đa, mặc định 2 |
 | `--max-turns <số>` | Giới hạn số lượt gọi công cụ cho mỗi yêu cầu |
 | `--user-settings` | Nạp thêm cài đặt, skill và hook cá nhân trong `~/.claude` |
+| `--claude-dir <thư mục>` | Thư mục cấu hình Claude Code để đọc phiên và task, mặc định `~/.claude` (hoặc biến `CLAUDE_CONFIG_DIR`) |
 | `--no-open` | Không tự mở trình duyệt |
 | `--mock` | Chế độ mô phỏng, không gọi Claude |
+
+Các lệnh con: `meopaw hooks status|print|install|uninstall` để bật hoặc tắt hook (xem [RULE_AND_PLAN.md](RULE_AND_PLAN.md#làm-việc-với-claude-code-đang-chạy-trên-máy)).
 
 ## Quyền riêng tư và bảo mật
 

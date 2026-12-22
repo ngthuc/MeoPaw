@@ -39,6 +39,7 @@ npx @ngthuc/meopaw@latest --mock
 | `--concurrency <số>` | Số task chạy đồng thời tối đa, mặc định 2 |
 | `--max-turns <số>` | Giới hạn số lượt gọi công cụ cho mỗi yêu cầu |
 | `--user-settings` | Nạp thêm cài đặt, skill và hook cá nhân trong `~/.claude` |
+| `--claude-dir <thư mục>` | Thư mục cấu hình Claude Code để đọc phiên và task, mặc định `~/.claude` (hoặc biến `CLAUDE_CONFIG_DIR`) |
 | `--no-open` | Không tự mở trình duyệt |
 | `--mock` | Chế độ mô phỏng, không gọi Claude |
 
@@ -52,6 +53,47 @@ npx @ngthuc/meopaw@latest --mock
 - **MCP cho Claude gọi ngược lại:** mỗi agent có sẵn server `meopaw` với các công cụ `post_message`, `list_agents`, `create_task`, `list_tasks`, `read_task_result`. Nhờ vậy một agent "orchestrator" có thể tự phân rã việc và giao cho agent khác.
 - **Panel của mỗi phòng:** tệp tải lên, thư mục được truy cập (đọc hoặc ghi), artifacts, cấu hình agent.
 - **Trình xem:** Markdown, HTML (chạy trong khung cô lập), PDF, ảnh, văn bản.
+- **Claude Code trên máy:** xem phiên và task của `claude` đang chạy, nhắn tin, hook, terminal. Chi tiết ở mục [Làm việc với Claude Code đang chạy trên máy](#làm-việc-với-claude-code-đang-chạy-trên-máy).
+
+## Làm việc với Claude Code đang chạy trên máy
+
+Mở mục **Claude Code trên máy** ở thanh bên. Tất cả chỉ đọc hoặc chạy cục bộ, không có gì rời khỏi máy bạn.
+
+**1. Xem phiên và task (không cần cài gì).** MeoPaw đọc thư mục cấu hình của Claude Code (`~/.claude`, hoặc `CLAUDE_CONFIG_DIR`, hoặc `--claude-dir`):
+- `sessions/<pid>.json`: các phiên đang chạy. Chỉ tính phiên mà tiến trình còn sống. Tệp `*.key` nằm cạnh đó chứa thông tin xác thực nên **không bao giờ được mở**.
+- `tasks/<mã>/<số>.json`: danh sách task của mỗi phiên (trạng thái, quan hệ chặn nhau).
+- Phiên đã dừng và nội dung của chúng đọc qua hàm `listSessions` và `getSessionMessages` của Agent SDK.
+
+Các định dạng tệp này là nội bộ của Claude Code, không có tài liệu và có thể đổi giữa các bản. MeoPaw đọc phòng thủ: tệp lạ hoặc hỏng bị bỏ qua. Đã thử với Claude Code 2.1.355 trên Linux; macOS và Windows chưa kiểm tra.
+
+**2. Nhắn tin cho một phiên đang chạy.** Claude Code không có cách chính thức để gõ vào terminal của người khác. Thứ có sẵn là nhắn tin giữa các phiên (công cụ `ListAgents` và `SendMessage`). MeoPaw mở một phiên Agent SDK nhỏ làm "cầu nối" cho mỗi phiên đích (tối đa 5 cùng lúc, tự đóng sau 15 phút rảnh). Cầu nối chỉ được dùng hai công cụ đó, chỉ gửi được cho đúng phiên đích, tối đa 3 lần gửi cho mỗi tin của bạn và 60 tin mỗi giờ cho mỗi phiên.
+- Tin nhắn là văn bản thường: không duyệt được quyền, không chạy được lệnh `/`.
+- Mỗi tin tính vào hạn mức gói của bạn như một lượt hỏi.
+- Phiên nhận ở chế độ bỏ qua quyền sẽ giữ tin chờ bạn duyệt ngay trên terminal đó.
+- Hội thoại cầu nối chỉ nằm trong bộ nhớ, không ghi ra đĩa.
+
+**3. Hook: xem trực tiếp và duyệt quyền (tùy chọn, bạn tự bật).**
+
+```bash
+npx @ngthuc/meopaw@latest hooks status
+npx @ngthuc/meopaw@latest hooks install --port 7777      # thêm hook vào ~/.claude/settings.json
+npx @ngthuc/meopaw@latest hooks install --scope project  # chỉ cho dự án hiện tại
+npx @ngthuc/meopaw@latest hooks uninstall
+npx @ngthuc/meopaw@latest hooks print                    # chỉ in ra, không ghi gì
+```
+
+- `install` chỉ thêm các hook HTTP của MeoPaw, giữ nguyên phần còn lại, tạo bản sao lưu `<tệp>.meopaw-backup` lần đầu, và từ chối ghi nếu tệp cài đặt không phải JSON hợp lệ.
+- Hook gửi sự kiện (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `Stop`, `TaskCreated`...) tới `127.0.0.1` kèm một mã riêng, lưu ở `~/.meopaw/hook-token` (quyền `600`). Mã này khác mã của giao diện web. Sự kiện chỉ giữ trong bộ nhớ.
+- Hook không bao giờ chặn Claude Code: MeoPaw tắt thì Claude Code vẫn chạy bình thường.
+- Cổng được ghi cố định vào hook, nên hãy chạy MeoPaw đúng cổng đã dùng khi `install` (`--port`).
+- Duyệt quyền từ web là tùy chọn theo từng phiên. MeoPaw giữ yêu cầu `PermissionRequest` tối đa 20 giây; hết giờ, không có ai xem giao diện, hoặc bạn chọn "Để terminal quyết" thì terminal hỏi như bình thường.
+- Phiên `claude` đang mở cần khởi động lại để nhận hook mới.
+
+**4. Terminal trong MeoPaw.** Tab Terminal chạy chương trình `claude` thật trong một pseudo-terminal do MeoPaw sở hữu (xterm.js, đóng gói sẵn, không tải từ ngoài). Có thể mở phiên mới hoặc tiếp tục một phiên đã dừng (`claude --resume`). Chỉ phiên đã dừng mới nên tiếp tục: hai nơi cùng ghi vào một phiên có thể làm lộn lịch sử.
+- Chỉ khởi chạy `claude` (tìm theo thứ tự: `MEOPAW_CLAUDE_BIN`, `PATH`, bản đi kèm Agent SDK), với tham số do MeoPaw dựng, mã phiên được kiểm tra định dạng.
+- Kết nối terminal dùng chung kiểm tra token, `Host` và `Origin` với các phần khác. Tối đa 6 terminal; nội dung hiển thị gần nhất được giữ trong bộ nhớ để mở lại trang vẫn thấy.
+- Thư viện `@lydell/node-pty` là phụ thuộc **tùy chọn**. Nếu cài không được trên hệ của bạn, tab Terminal báo rõ lý do và mọi tính năng khác vẫn chạy.
+- Không thể chen vào terminal bạn đã mở sẵn ở nơi khác.
 
 ## Dữ liệu nằm ở đâu
 
@@ -62,10 +104,11 @@ npx @ngthuc/meopaw@latest --mock
 ├── skills/<tên>/SKILL.md kho skill
 ├── agents/<tên>/uploads  tệp bạn tải lên
 ├── agents/<tên>/outputs  artifacts agent tạo ra
+├── hook-token            mã riêng cho hook của Claude Code (quyền 600)
 └── group/                tệp và artifacts của phòng nhóm
 ```
 
-Tất cả là tệp thường, bạn có thể xem, sao lưu hoặc xóa trực tiếp. Phiên hội thoại của Claude do Claude Code lưu theo cách mặc định của nó.
+Tất cả là tệp thường, bạn có thể xem, sao lưu hoặc xóa trực tiếp. Sự kiện hook, hội thoại cầu nối và nội dung terminal chỉ nằm trong bộ nhớ, không ghi ra đĩa. Phiên hội thoại của Claude do Claude Code lưu theo cách mặc định của nó.
 
 ## Bảo mật
 
@@ -77,6 +120,8 @@ MeoPaw điều khiển agent có thể chạy lệnh và ghi tệp, nên server 
 - Tải lên và tải xuống chống thoát thư mục (path traversal), giới hạn 100 MB mỗi tệp.
 - Mặc định ở chế độ “hỏi trước”: ghi tệp và chạy lệnh cần bạn bấm Cho phép. Thư mục đặt “chỉ đọc” chặn `Write` và `Edit`; đường dẫn ngoài các thư mục được cấp bị từ chối.
 
+- Phần Claude Code trên máy chỉ đọc tệp `.json` trong `sessions` và `tasks`, không đọc tệp `*.key`. Hook có mã riêng, bị từ chối nếu thiếu hoặc sai mã, vẫn qua kiểm tra `Host`. Terminal chỉ chạy `claude`. Cầu nối chỉ được gửi tin cho đúng phiên đích.
+
 Giới hạn cần biết: lệnh `Bash` không bị chặn theo thư mục. Khi bạn cho phép một lệnh, nó chạy với quyền của tài khoản bạn. Hãy đọc lệnh trước khi duyệt, và cân nhắc dùng container nếu làm việc với dữ liệu quan trọng.
 
 Nếu biến `ANTHROPIC_API_KEY` được đặt, yêu cầu có thể bị tính phí theo API thay vì gói đăng ký, MeoPaw sẽ cảnh báo khi khởi động. Xem điều khoản hiện hành về việc dùng gói đăng ký với Agent SDK tại [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance). MeoPaw được thiết kế cho một người dùng trên máy của chính họ.
@@ -84,9 +129,10 @@ Nếu biến `ANTHROPIC_API_KEY` được đặt, yêu cầu có thể bị tín
 ## Chưa có
 
 - Trình xem Excalidraw (hiện mở được tệp `.excalidraw` dưới dạng văn bản).
-- Tab terminal thô để mở `claude` tương tác (PTY).
 - Chạy agent trong container hoặc sandbox riêng.
 - Máy chủ MCP qua HTTP cho Claude Code chạy ngoài MeoPaw.
+- Điều khiển terminal `claude` đã mở sẵn ở nơi khác (Claude Code không có API cho việc này; xem mục nhắn tin và hook).
+- Đã kiểm tra phiên, task, hook và terminal trên Linux với Claude Code 2.1.355. macOS và Windows chưa kiểm tra.
 - Lưu trữ SQLite (hiện dùng tệp JSON và JSONL).
 - Giao việc theo lịch (cron).
 

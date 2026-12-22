@@ -3,17 +3,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { WebSocketServer } from 'ws';
 import { Store } from './store.js';
 import { Skills } from './skills.js';
 import { Runner } from './runner.js';
 import { Scheduler } from './scheduler.js';
+import { LocalClaude, defaultClaudeDir, isSessionId } from './claude-local.js';
+import { Bridge, mockEngine, sdkEngine } from './bridge.js';
+import { HookHub, HOOK_PATH, HOOK_HEADER, loadHookToken, hooksInstalled } from './hooks.js';
+import { Terminals } from './pty.js';
 import { MIME, expandHome, isAgentName, isSkillName, safeFileName, within, listDir, clip, now, nid } from './util.js';
 
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const MODELS = ['default', 'claude-sonnet-5-6', 'claude-opus-5-6', 'claude-haiku-5-5'];
 const PERMS = ['default', 'acceptEdits', 'plan'];
 const COOKIE = 'meopaw_token';
+const require = createRequire(import.meta.url);
+const VENDOR = { '/vendor/xterm.js': '@xterm/xterm/lib/xterm.js', '/vendor/xterm.css': '@xterm/xterm/css/xterm.css', '/vendor/addon-fit.js': '@xterm/addon-fit/lib/addon-fit.js' };
 const MAX_UPLOAD = 100 * 1024 * 1024;
 
 class HttpError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
@@ -25,7 +32,13 @@ export async function createApp(opts) {
   const engine = opts.mock ? await import('./agent-mock.js') : await import('./agent-real.js');
   const runner = new Runner(store, engine, opts);
   const scheduler = new Scheduler({ store, runner, concurrency: opts.concurrency });
-  const app = { store, skills, runner, scheduler, opts };
+  const claudeDir = opts.claudeDir || defaultClaudeDir();
+  const sdkFns = opts.mock ? {} : await import('@anthropic-ai/claude-agent-sdk').then((m) => ({ listSessions: m.listSessions, getSessionMessages: m.getSessionMessages })).catch(() => ({}));
+  const local = new LocalClaude({ dir: claudeDir, ...sdkFns, ...(opts.localDeps || {}), isOwn: (id) => store.state.agents.some((a) => a.sessionId === id) });
+  const bridge = new Bridge({ store, dataDir: opts.dataDir, mock: !!opts.mock, engine: opts.bridgeEngine || (opts.mock ? mockEngine : sdkEngine) });
+  const hooks = new HookHub({ store, token: loadHookToken(opts.dataDir), hasViewers: () => clients.size > 0, holdMs: opts.hookHoldMs });
+  const terms = new Terminals({ store, claudeBin: opts.claudeBin, load: opts.loadPty });
+  const app = { store, skills, runner, scheduler, opts, local, bridge, hooks, terms };
   opts.app = app;
 
   if (!store.state.agents.length) {
@@ -132,8 +145,10 @@ export async function createApp(opts) {
 
   function serveStatic(req, res, pathname) {
     const rel = pathname === '/' ? 'index.html' : pathname.slice(1);
-    const file = path.join(WEB, rel);
-    if (!within(WEB, file) || !fs.existsSync(file) || !fs.statSync(file).isFile()) throw new HttpError(404, 'Không tìm thấy');
+    let file = path.join(WEB, rel);
+    if (VENDOR[pathname]) { try { file = require.resolve(VENDOR[pathname]); } catch { throw new HttpError(404, 'Không tìm thấy'); } }
+    else if (!within(WEB, file)) throw new HttpError(404, 'Không tìm thấy');
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) throw new HttpError(404, 'Không tìm thấy');
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store', 'Content-Security-Policy': CSP_APP, 'X-Content-Type-Options': 'nosniff' });
     fs.createReadStream(file).pipe(res);
   }
@@ -271,13 +286,70 @@ export async function createApp(opts) {
     if ((g = p.match(/^\/api\/tasks\/([a-f0-9]+)$/)) && m === 'DELETE') return send(res, scheduler.remove(g[1]) ? 200 : 409, { ok: true });
     if (m === 'POST' && p === '/api/report') { compileReport(); return send(res, 200, { ok: true }); }
 
+    /* ----- Claude Code sessions on this machine ----- */
+    if (m === 'GET' && p === '/api/local') {
+      const liveList = local.live();
+      const ids = new Set(liveList.map((x) => x.sessionId));
+      const settingsFiles = { user: path.join(claudeDir, 'settings.json'), project: path.join(opts.cwd, '.claude', 'settings.json'), local: path.join(opts.cwd, '.claude', 'settings.local.json') };
+      return send(res, 200, {
+        claudeDir, live: liveList.map((x) => ({ ...x, approvals: hooks.approvalsOn(x.sessionId), bridged: bridge.active().includes(x.sessionId) })),
+        taskLists: local.taskLists().map((x) => ({ ...x, live: ids.has(x.id) })),
+        hooks: { received: hooks.received, approvals: [...hooks.approvals], pending: hooks.listPending(), installed: Object.fromEntries(Object.entries(settingsFiles).map(([k, f]) => [k, hooksInstalled(f).length])) },
+        terminals: { ...(await terms.available()), items: terms.list() }
+      });
+    }
+    if (m === 'GET' && p === '/api/local/past') return send(res, 200, await local.past({ limit: Math.min(Number(url.searchParams.get('limit') || 30), 100) }).catch(() => []));
+    if ((g = p.match(/^\/api\/local\/transcript\/([0-9a-f-]{36})$/)) && m === 'GET') return send(res, 200, await local.transcript(g[1]).catch(() => []));
+    if ((g = p.match(/^\/api\/local\/sessions\/([0-9a-f-]{36})(?:\/(send|approvals))?$/))) {
+      const [, id, act] = g;
+      if (!isSessionId(id)) throw new HttpError(400, 'Mã phiên không hợp lệ');
+      if (m === 'GET' && !act) return send(res, 200, { tasks: local.tasks(id), events: hooks.events(id), thread: bridge.thread(id) });
+      const target = local.live().find((x) => x.sessionId === id);
+      if (m === 'POST' && act === 'send') {
+        if (!target) throw new HttpError(404, 'Phiên này không còn chạy');
+        if (target.own) throw new HttpError(400, 'Đây là phiên của agent trong MeoPaw. Hãy nhắn qua phòng chat của agent.');
+        const b = await readJson(req);
+        try { await bridge.send(target, b.text); } catch (e) { throw new HttpError(400, e.message); }
+        return send(res, 202, { ok: true });
+      }
+      if (m === 'POST' && act === 'approvals') {
+        const b = await readJson(req);
+        hooks.setApprovals(id, !!b.on);
+        return send(res, 200, { ok: true });
+      }
+      if (m === 'DELETE' && !act) { bridge.close(id); return send(res, 200, { ok: true }); }
+    }
+    if ((g = p.match(/^\/api\/local\/tasks\/([A-Za-z0-9_-]{1,100})$/)) && m === 'GET') return send(res, 200, local.tasks(g[1]));
+    if ((g = p.match(/^\/api\/perms\/([a-f0-9]+)$/)) && m === 'POST') {
+      const b = await readJson(req);
+      return send(res, hooks.decide(g[1], b.allow === null ? null : !!b.allow) ? 200 : 404, { ok: true });
+    }
+
+    /* ----- terminals running the claude program ----- */
+    if (p === '/api/terminals' && m === 'GET') return send(res, 200, { ...(await terms.available()), items: terms.list() });
+    if (p === '/api/terminals' && m === 'POST') {
+      const b = await readJson(req);
+      try { return send(res, 201, await terms.open({ cwd: b.cwd || opts.cwd, resume: b.resume || '', cols: b.cols, rows: b.rows })); } catch (e) { throw new HttpError(400, e.message); }
+    }
+    if ((g = p.match(/^\/api\/terminals\/([a-f0-9]+)$/)) && m === 'DELETE') return send(res, terms.close(g[1]) ? 200 : 404, { ok: true });
+
     throw new HttpError(404, 'Không tìm thấy');
+  }
+
+  /* Claude Code hooks post here with their own token. No cookie and no Origin: the Host check still applies. */
+  async function hookEndpoint(req, res) {
+    if (!hooks.tokenOk(req.headers[HOOK_HEADER.toLowerCase()])) throw new HttpError(401, 'Token hook không đúng');
+    const out = hooks.handle(await readJson(req));
+    const body = out && typeof out.then === 'function' ? await out : out;
+    if (!body) { res.writeHead(200, { 'Cache-Control': 'no-store' }); return res.end(); }
+    return send(res, 200, body);
   }
 
   const server = http.createServer(async (req, res) => {
     try {
       if (!hostOk(req)) throw new HttpError(403, 'Host không hợp lệ');
       const url = new URL(req.url, `http://${req.headers.host}`);
+      if (req.method === 'POST' && url.pathname === HOOK_PATH) return await hookEndpoint(req, res);
       const isRead = req.method === 'GET' || req.method === 'HEAD';
       if (!originOk(req, !isRead)) throw new HttpError(403, 'Origin không hợp lệ');
       if (url.pathname === '/' && url.searchParams.get('token')) {
@@ -296,10 +368,15 @@ export async function createApp(opts) {
   });
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  const twss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 });
   server.on('upgrade', (req, socket, head) => {
     const bad = (c) => { socket.write(`HTTP/1.1 ${c} Forbidden\r\nConnection: close\r\n\r\n`); socket.destroy(); };
-    if (!hostOk(req) || !originOk(req, true) || !authed(req) || new URL(req.url, 'http://x').pathname !== '/ws') return bad(403);
-    wss.handleUpgrade(req, socket, head, (ws) => { clients.add(ws); ws.on('close', () => clients.delete(ws)); ws.on('error', () => clients.delete(ws)); });
+    if (!hostOk(req) || !originOk(req, true) || !authed(req)) return bad(403);
+    const pathname = new URL(req.url, 'http://x').pathname;
+    const term = pathname.match(/^\/ws\/term\/([a-f0-9]+)$/);
+    if (pathname === '/ws') wss.handleUpgrade(req, socket, head, (ws) => { clients.add(ws); ws.on('close', () => clients.delete(ws)); ws.on('error', () => clients.delete(ws)); });
+    else if (term) twss.handleUpgrade(req, socket, head, (ws) => { if (!terms.attach(term[1], ws)) ws.close(); });
+    else bad(403);
   });
   store.on('event', (e) => { const s = JSON.stringify(e); for (const c of clients) if (c.readyState === 1) c.send(s); });
   store.on('event', (e) => { if (e.t === 'status') queueMicrotask(() => scheduler.tick()); });
@@ -322,6 +399,7 @@ export async function createApp(opts) {
     url() { return `http://127.0.0.1:${port}/?token=${token}`; },
     async close() {
       scheduler.stop();
+      hooks.stop(); bridge.closeAll(); terms.closeAll();
       for (const n of store.state.agents) runner.stop(n.name);
       for (const c of clients) c.terminate();
       store.flush();
