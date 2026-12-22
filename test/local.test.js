@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -344,5 +346,18 @@ test('syncHooks follows the running port, only where hooks already exist', () =>
   assert.equal(fs.existsSync(none), false);
   assert.equal(hooksInstalled(a).length, HOOK_EVENTS.length);
   assert.deepEqual(syncHooks([a, b], { port: 9898, token: 't' }), []);                                    // nothing to do the second time
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('`meopaw reload` is the short form of `hooks reinstall`', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meopaw-reload-'));
+  const file = path.join(dir, 'settings.json');
+  installHooks(file, { port: 12279, token: 't' });
+  const bin = fileURLToPath(new URL('../bin/meopaw.js', import.meta.url));
+  const r = spawnSync(process.execPath, [bin, 'reload', '--claude-dir', dir, '--data', dir, '--cwd', dir], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /12279 → 9898/);
+  assert.deepEqual(hooksPorts(file), [9898]);
+  assert.equal(hooksInstalled(file).length, HOOK_EVENTS.length);
   fs.rmSync(dir, { recursive: true, force: true });
 });

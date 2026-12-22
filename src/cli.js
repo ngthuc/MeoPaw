@@ -17,6 +17,7 @@ const HELP = `MeoPaw ${pkg.version} - Meow Personal Agent Workstation
 
 Cách dùng:
   npx @ngthuc/meopaw@latest [tùy chọn]
+  npx @ngthuc/meopaw@latest reload [--port <số>]   Chuyển hook đã cài sang cổng mới (viết tắt của hooks reinstall)
 
 Tùy chọn:
   --port <số>          Cổng ưu tiên (mặc định ${DEFAULT_PORT}, tự tăng nếu bận)
@@ -75,7 +76,7 @@ Cách dùng:
   meopaw hooks print   [--port <số>]       In đoạn cấu hình, không ghi gì
   meopaw hooks install [--scope <phạm vi>] [--port <số>]
   meopaw hooks uninstall [--scope <phạm vi>]
-  meopaw hooks reinstall [--scope <phạm vi>] [--port <số>]
+  meopaw hooks reinstall [--scope <phạm vi>] [--port <số>]    (viết tắt: meopaw reload)
                                            Gỡ rồi cài lại để chuyển sang cổng mới. Không nêu --scope thì
                                            làm với mọi phạm vi đang có hook MeoPaw (nếu chưa có: phạm vi user)
 
@@ -135,6 +136,8 @@ export function hooksCli(argv, out = console.log) {
 }
 
 export async function main(argv) {
+  // `reload` is the short form of `hooks reinstall`: point the installed hooks at the port in use.
+  if (argv[0] === 'reload') argv = ['hooks', 'reinstall', ...argv.slice(1)];
   if (argv[0] === 'hooks') {
     try { return hooksCli(argv.slice(1)); } catch (e) { console.error(`Lỗi: ${e.message}\n\n${HOOKS_HELP}`); return 2; }
   }

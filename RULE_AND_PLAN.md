@@ -80,12 +80,13 @@ Các định dạng tệp này là nội bộ của Claude Code, không có tài
 npx @ngthuc/meopaw@latest hooks status
 npx @ngthuc/meopaw@latest hooks install --port 9898      # thêm hook vào ~/.claude/settings.json
 npx @ngthuc/meopaw@latest hooks install --scope project  # chỉ cho dự án hiện tại
+npx @ngthuc/meopaw@latest reload                       # viết tắt của hooks reinstall, dùng cổng mặc định
 npx @ngthuc/meopaw@latest hooks reinstall --port 9898   # chuyển cổng: gỡ rồi cài lại ở mọi phạm vi đang có hook
 npx @ngthuc/meopaw@latest hooks uninstall
 npx @ngthuc/meopaw@latest hooks print                    # chỉ in ra, không ghi gì
 ```
 
-Nếu hook đang trỏ tới một cổng khác (ví dụ trước đây bạn chạy cổng 12279), `hooks status` cho biết cổng đang dùng và `hooks reinstall` chuyển sang cổng mới, giữ nguyên các hook khác của bạn. Muốn tự đồng bộ, chạy `npx @ngthuc/meopaw@latest --sync-hooks`: mỗi lần khởi động MeoPaw sửa hook đã cài cho khớp cổng thực tế (kể cả khi cổng ưu tiên bận và MeoPaw nhảy sang cổng kế tiếp). Cờ này chỉ sửa những nơi đã có hook MeoPaw, không tự cài mới, và nếu bạn chạy nhiều MeoPaw cùng lúc thì chúng sẽ giành nhau sửa hook.
+Nếu hook đang trỏ tới một cổng khác (ví dụ trước đây bạn chạy cổng 12279), `hooks status` cho biết cổng đang dùng và `reload` (hay `hooks reinstall`) chuyển sang cổng mới, giữ nguyên các hook khác của bạn. Muốn tự đồng bộ, chạy `npx @ngthuc/meopaw@latest --sync-hooks`: mỗi lần khởi động MeoPaw sửa hook đã cài cho khớp cổng thực tế (kể cả khi cổng ưu tiên bận và MeoPaw nhảy sang cổng kế tiếp). Cờ này chỉ sửa những nơi đã có hook MeoPaw, không tự cài mới, và nếu bạn chạy nhiều MeoPaw cùng lúc thì chúng sẽ giành nhau sửa hook.
 
 - `install` chỉ thêm các hook HTTP của MeoPaw, giữ nguyên phần còn lại, tạo bản sao lưu `<tệp>.meopaw-backup` lần đầu, và từ chối ghi nếu tệp cài đặt không phải JSON hợp lệ.
 - Hook gửi sự kiện (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `Stop`, `TaskCreated`...) tới `127.0.0.1` kèm một mã riêng, lưu ở `~/.meopaw/hook-token` (quyền `600`). Mã này khác mã của giao diện web. Sự kiện chỉ giữ trong bộ nhớ.
