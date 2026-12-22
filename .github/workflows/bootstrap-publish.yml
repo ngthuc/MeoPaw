@@ -1,0 +1,84 @@
+# ONE-TIME workflow: creates the package on npm so a trusted publisher can be configured.
+#
+# It stages the version in package.json with a short-lived NPM_TOKEN secret
+# (granular token, "Read and write (stage only)", All packages, 1 day expiry).
+# Staging does not publish anything: a maintainer must approve the staged
+# version with 2FA on npmjs.com (or `npm stage approve <stage-id>`).
+#
+# After the package exists and the trusted publisher is configured:
+#   1. delete the NPM_TOKEN secret and revoke the token on npmjs.com
+#   2. delete this file
+# Releases then go through publish.yml (OIDC, no token).
+name: Bootstrap first publish
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bootstrap-publish
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    name: Stage first version on npm
+    # Workflow files on other branches could read the secret, so only run from master.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false # never use caching in release builds
+
+      - name: Install a staged-publish capable npm
+        run: |
+          npm install -g 'npm@^11.15.0'
+          npm --version
+
+      - run: npm ci
+      - run: npm test
+
+      - name: Show package contents
+        run: npm pack --dry-run
+
+      - name: Refuse if the package already exists
+        run: |
+          if npm view meopaw version >/dev/null 2>&1; then
+            echo "::error::meopaw already exists on npm. Configure the trusted publisher and use publish.yml instead."
+            exit 1
+          fi
+
+      - name: Stage package on npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::error::Secret NPM_TOKEN is not set."
+            exit 1
+          fi
+          npm stage publish --access public 2>&1 | tee stage.log
+
+      - name: Next step
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          {
+            echo "### meopaw@${VERSION} is staged, not published yet"
+            echo
+            echo '```'
+            cat stage.log
+            echo '```'
+            echo
+            echo "1. Approve the staged version on npmjs.com (2FA), or run: npm stage approve <stage-id>"
+            echo "2. Configure the trusted publisher (see RULE_AND_PLAN.md, section 'Phát hành lên npm')"
+            echo "3. Delete the NPM_TOKEN secret, revoke the token, and delete this workflow"
+          } >> "$GITHUB_STEP_SUMMARY"
