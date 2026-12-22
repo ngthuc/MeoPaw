@@ -40,7 +40,7 @@ function buildMcp({ sdk, z, app, agent }) {
   const text = (t) => ({ content: [{ type: 'text', text: t }] });
   return createSdkMcpServer({
     name: 'meopaw',
-    version: '1.0.0',
+    version: '1.0.1',
     tools: [
       tool('post_message', 'Gửi một tin nhắn vào phòng nhóm để báo cáo tiến độ cho người dùng.', { text: z.string().min(1).max(4000) }, async ({ text: t }) => {
         app.store.post('group', { role: 'report', who: agent.name, text: t, artifacts: [] });
