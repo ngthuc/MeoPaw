@@ -1,6 +1,6 @@
 {
   "name": "@ngthuc/meopaw",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Meow Personal Agent Workstation: quản lý nhiều AI agent như các phòng chat, chạy local bằng npx.",
   "type": "module",
   "bin": {

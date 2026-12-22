@@ -79,7 +79,7 @@ export class Skills {
     const root = path.join(this.plugins, agent.name);
     fs.rmSync(root, { recursive: true, force: true });
     fs.mkdirSync(path.join(root, '.claude-plugin'), { recursive: true });
-    fs.writeFileSync(path.join(root, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'meopaw', version: '0.1.0', description: 'Skills quản lý bởi MeoPaw' }));
+    fs.writeFileSync(path.join(root, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'meopaw', version: '1.0.0', description: 'Skills quản lý bởi MeoPaw' }));
     const names = [];
     for (const n of agent.skills || []) {
       const src = path.join(this.dir, n);

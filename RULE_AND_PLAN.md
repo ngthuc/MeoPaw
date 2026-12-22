@@ -4,7 +4,7 @@ Tài liệu chi tiết cho người đóng góp: nguyên tắc sản phẩm, tí
 
 MeoPaw mở một server local, in ra địa chỉ có token và mở giao diện web. Mỗi agent có một phòng chat kiểu terminal, có một phòng nhóm để giao việc và tổng hợp báo cáo, cùng bảng quản lý tệp, thư mục, artifacts, skill và task.
 
-> Trạng thái: bản MVP (0.1). Các phần chưa làm được liệt kê ở mục [Chưa có](#chưa-có).
+> Trạng thái: bản 1.0.0, còn nhiều phần đang phát triển. Các phần chưa làm được liệt kê ở mục [Chưa có](#chưa-có).
 
 ## Nguyên tắc
 
@@ -117,7 +117,7 @@ Trusted publisher chỉ cấu hình được cho gói **đã tồn tại** trên
 
 ```bash
 npm login
-npm publish --access public      # phát hành 0.1.0
+npm publish --access public      # phát hành 1.0.0
 ```
 
 Không có máy tính thì dùng GitHub Codespaces (Code, Codespaces, Create codespace on master) và chạy hai lệnh trên trong terminal của nó, xong thì xóa codespace. `npm stage publish` bằng token không tạo được gói mới (npm trả lỗi 400), nên không dùng cách đó cho bản đầu tiên.
@@ -151,14 +151,14 @@ Nên chọn thêm “Require two-factor authentication and disallow tokens” �
 # 1. nâng version trong package.json, merge vào master qua pull request
 # 2. tag đúng commit trên master
 git fetch origin master
-git tag v0.1.1 origin/master
-git push origin v0.1.1
+git tag v1.0.1 origin/master
+git push origin v1.0.1
 # 3. workflow stage gói; duyệt bằng 2FA
 npm stage list @ngthuc/meopaw
 npm stage approve <stage-id>
 ```
 
-Cũng có thể duyệt ngay trên npmjs.com. Các lệnh `npm stage list`, `view`, `approve`, `reject` cần xác thực tương tác, không chạy được bằng OIDC trong CI. Bản `0.1.0` đã phát hành thủ công nên tag đầu tiên của workflow là bản tiếp theo.
+Cũng có thể duyệt ngay trên npmjs.com. Các lệnh `npm stage list`, `view`, `approve`, `reject` cần xác thực tương tác, không chạy được bằng OIDC trong CI. Bản `1.0.0` đã phát hành thủ công nên tag đầu tiên của workflow phải lớn hơn bản đó (ví dụ `v1.0.1`).
 
 ## Quy trình nhánh và pull request
 

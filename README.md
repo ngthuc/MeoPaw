@@ -24,7 +24,7 @@ npx @ngthuc/meopaw@latest
 
 MeoPaw mở một server local, in ra địa chỉ có token rồi mở giao diện web. Mỗi agent có một phòng chat kiểu terminal. Một phòng nhóm dùng để giao việc và tổng hợp báo cáo. Bên cạnh là bảng quản lý tệp, thư mục, artifacts, skill và task.
 
-> **Trạng thái:** bản MVP (0.1). Xem [phần chưa có](RULE_AND_PLAN.md#chưa-có).
+> **Trạng thái:** bản 1.0.0, còn nhiều phần đang phát triển. Xem [phần chưa có](RULE_AND_PLAN.md#chưa-có).
 
 ## Tính năng
 
