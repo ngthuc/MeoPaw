@@ -6,9 +6,11 @@ import { clip, nid, now, writeJsonAtomic } from './util.js';
 /*
  * Live feed from Claude Code sessions running outside MeoPaw, through Claude Code hooks.
  *
- * Hooks are opt-in: `meopaw hooks install` adds HTTP hooks to a Claude Code settings file.
- * They post to this server with a dedicated token (not the web UI token). Events are kept
- * in memory only. A hook that cannot reach MeoPaw fails without blocking Claude Code.
+ * Hooks are opt-in: `meopaw hooks install` adds hooks to a Claude Code settings file. Each one runs a tiny
+ * relay (hook-relay.js, copied to <data dir>/hook-relay.mjs) that posts to this server with a dedicated token
+ * (not the web UI token), and stays silent when MeoPaw is not running. Events are kept in memory only.
+ * Older installs used plain HTTP hooks; those still work, but Claude Code reports an error on every tool call
+ * while MeoPaw is stopped. `meopaw reload` moves them to the relay.
  */
 
 export const HOOK_PATH = '/api/hook';
@@ -118,17 +120,37 @@ export class HookHub {
 
 /* ---------- settings file management (used by `meopaw hooks ...`) ---------- */
 
-export function buildHooks({ port, token }) {
+export const RELAY_FILE = 'hook-relay.mjs';
+const quote = (p) => `"${String(p).replace(/"/g, '')}"`;
+
+/** Copies the relay next to the hook token and returns its path. Safe to call again. */
+export function ensureRelay(dataDir) {
+  loadHookToken(dataDir);   // the relay reads the token from this folder
+  const src = fs.readFileSync(new URL('./hook-relay.js', import.meta.url));
+  const dest = path.join(dataDir, RELAY_FILE);
+  let same = false;
+  try { same = fs.readFileSync(dest).equals(src); } catch { /* not there yet */ }
+  if (!same) fs.writeFileSync(dest, src, { mode: 0o644 });
+  return dest;
+}
+
+/** With `relay`, hooks run the relay (quiet when MeoPaw is stopped). Without it, plain HTTP hooks. */
+export function buildHooks({ port, token, relay, node = process.execPath }) {
   const url = `http://127.0.0.1:${port}${HOOK_PATH}`;
   const hooks = {};
   for (const ev of HOOK_EVENTS) {
-    const handler = { type: 'http', url, headers: { [HOOK_HEADER]: token }, timeout: ev === 'PermissionRequest' ? Math.ceil(HOLD_MS / 1000) + 5 : 5 };
+    const timeout = ev === 'PermissionRequest' ? Math.ceil(HOLD_MS / 1000) + 5 : 5;
+    const handler = relay
+      ? { type: 'command', command: `${quote(node)} ${quote(relay)} ${port} ${timeout - 1}`, timeout }
+      : { type: 'http', url, headers: { [HOOK_HEADER]: token }, timeout };
     hooks[ev] = [{ hooks: [handler] }];
   }
   return hooks;
 }
 
-const isOurs = (h) => h && h.type === 'http' && typeof h.url === 'string' && h.url.includes(HOOK_PATH) && h.headers && HOOK_HEADER in h.headers;
+const isHttp = (h) => h && h.type === 'http' && typeof h.url === 'string' && h.url.includes(HOOK_PATH) && h.headers && HOOK_HEADER in h.headers;
+const isRelay = (h) => h && h.type === 'command' && typeof h.command === 'string' && h.command.includes(RELAY_FILE);
+const isOurs = (h) => isHttp(h) || isRelay(h);
 
 function stripOurs(hooks) {
   const out = {};
@@ -159,35 +181,45 @@ export function hooksPorts(file) {
     const ports = new Set();
     for (const ev of HOOK_EVENTS) for (const g of s.hooks?.[ev] || []) for (const h of g.hooks || []) {
       if (!isOurs(h)) continue;
-      try { ports.add(Number(new URL(h.url).port)); } catch { /* not a URL */ }
+      try { ports.add(isRelay(h) ? Number(h.command.match(/hook-relay\.mjs"?\s+(\d+)/)[1]) : Number(new URL(h.url).port)); } catch { /* no port in it */ }
     }
     return [...ports];
   } catch { return []; }
+}
+
+/** 'relay', 'http', 'mixed', or null when none are installed in this file. */
+export function hooksKind(file) {
+  try {
+    const s = readSettings(file); let http = 0, relay = 0;
+    for (const ev of HOOK_EVENTS) for (const g of s.hooks?.[ev] || []) for (const h of g.hooks || []) { if (isHttp(h)) http++; else if (isRelay(h)) relay++; }
+    return http && relay ? 'mixed' : http ? 'http' : relay ? 'relay' : null;
+  } catch { return null; }
 }
 
 /**
  * Points the hooks that are already installed in these files at `port`. Files without MeoPaw hooks
  * are left alone. Returns what changed, as [{ file, from: [ports], to }].
  */
-export function syncHooks(files, { port, token }) {
+export function syncHooks(files, { port, token, dataDir }) {
   const changed = [];
   for (const file of files) {
     if (!hooksInstalled(file).length) continue;
     const from = hooksPorts(file);
-    if (from.length === 1 && from[0] === port && hooksInstalled(file).length === HOOK_EVENTS.length) continue;
+    const modern = !dataDir || hooksKind(file) === 'relay';   // with a data dir, old HTTP hooks are moved to the relay too
+    if (modern && from.length === 1 && from[0] === port && hooksInstalled(file).length === HOOK_EVENTS.length) continue;
     uninstallHooks(file);
-    installHooks(file, { port, token });
+    installHooks(file, { port, token, dataDir });
     changed.push({ file, from, to: port });
   }
   return changed;
 }
 
-export function installHooks(file, { port, token }) {
+export function installHooks(file, { port, token, dataDir }) {
   const s = readSettings(file);
   if (s === null || typeof s !== 'object' || Array.isArray(s)) throw new Error(`${file} không phải một đối tượng JSON`);
   if (fs.existsSync(file) && !fs.existsSync(file + '.meopaw-backup')) fs.copyFileSync(file, file + '.meopaw-backup');
   const base = stripOurs(s.hooks);
-  const add = buildHooks({ port, token });
+  const add = buildHooks({ port, token, relay: dataDir ? ensureRelay(dataDir) : null });
   for (const [ev, groups] of Object.entries(add)) base[ev] = [...(base[ev] || []), ...groups];
   s.hooks = base;
   fs.mkdirSync(path.dirname(file), { recursive: true });

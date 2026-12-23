@@ -42,7 +42,7 @@ MeoPaw mở một server local, in ra địa chỉ có token rồi mở giao di�
 - **Mọi thứ là phòng chat:** agent của MeoPaw và phiên `claude` đang chạy ở terminal nằm chung một danh sách phòng, mở và nhắn như nhau. Phòng của phiên terminal hiện hội thoại, task và hoạt động trực tiếp (qua hook) của nó.
 - **Hoạt động và vắng mặt:** mỗi agent là một phiên `claude` mang đúng tên agent, nên `claude` ở terminal nhắn tới tên đó là gặp. Trạng thái hiện cạnh tên như trong ứng dụng chat công việc (chấm màu, **Đang hoạt động** hoặc **Vắng mặt**), bấm vào để đổi. Vắng mặt đóng tiến trình nhưng giữ cấu hình, lịch sử, task, skill và tệp; nhắn tin hoặc chọn lại Đang hoạt động để gọi lại và nối tiếp ngữ cảnh. Trạng thái được nhớ qua lần khởi động sau.
 - **Các phòng nói chuyện với nhau:** agent có công cụ `list_rooms`, `send_to_room`, `read_room` để nhắn cho agent khác hoặc cho phiên terminal. Trong phòng nhóm, `@tên` giao việc cho agent, hoặc nhắn thẳng cho phiên terminal mang tên đó.
-- **Claude Code trên máy:** xem lại phiên đã dừng, bật hook để xem hoạt động và duyệt quyền từ web, hoặc mở terminal `claude` ngay trong MeoPaw.
+- **Claude Code trên máy:** xem lại phiên đã dừng, bật hook để xem hoạt động và duyệt quyền từ web, hoặc mở terminal `claude` ngay trong MeoPaw. Hook im lặng khi MeoPaw tắt, nên dừng MeoPaw không để lại lỗi ở các phiên `claude`; hook cài từ bản cũ thì chạy `meopaw reload` một lần để đổi.
 
 ## Bắt đầu nhanh
 

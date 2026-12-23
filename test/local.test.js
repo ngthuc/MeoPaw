@@ -295,10 +295,10 @@ test('default port is 9898, --port overrides it and hooks install follows the sa
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meopaw-port-'));
   const lines = [];
   await hooksCli(['install', '--scope', 'user', '--claude-dir', dir, '--data', dir], (l) => lines.push(l));
-  assert.match(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8'), /http:\/\/127\.0\.0\.1:9898\/api\/hook/);
+  assert.match(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8'), /hook-relay\.mjs\\" 9898 /);   // the port is an argument of the relay command
   await hooksCli(['install', '--scope', 'user', '--claude-dir', dir, '--data', dir, '--port', '4000'], (l) => lines.push(l));
   const s = fs.readFileSync(path.join(dir, 'settings.json'), 'utf8');
-  assert.match(s, /:4000\/api\/hook/); assert.doesNotMatch(s, /:9898\/api\/hook/);
+  assert.match(s, /hook-relay\.mjs\\" 4000 /); assert.doesNotMatch(s, /hook-relay\.mjs\\" 9898 /);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
