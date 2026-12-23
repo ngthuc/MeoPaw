@@ -86,6 +86,7 @@ Mở mục **Claude Code trên máy** ở thanh bên. Tất cả chỉ đọc ho
 
 **1. Xem phiên và task (không cần cài gì).** MeoPaw đọc thư mục cấu hình của Claude Code (`~/.claude`, hoặc `CLAUDE_CONFIG_DIR`, hoặc `--claude-dir`):
 - `sessions/<pid>.json`: các phiên đang chạy. Chỉ tính phiên mà tiến trình còn sống. Tệp `*.key` nằm cạnh đó chứa thông tin xác thực nên **không bao giờ được mở**.
+  Một phiên có thể được mở trong nhiều tiến trình (ví dụ `claude --resume <mã>` chạy nhiều lần). MeoPaw gộp chúng thành một phòng và ghi số tiến trình (×N), không tạo thêm dòng trùng. Nút “Tiếp tục trong terminal MeoPaw” dùng lại terminal đang mở cho phiên đó, và từ chối khi phiên đang chạy ở terminal khác. Hai phiên khác nhau mà trùng tên thì được phân biệt bằng mã phiên (`#abc123` trên thanh bên); nhắn theo tên sẽ báo lỗi nêu các mã thay vì chọn bừa, và nhắn theo vài ký tự đầu của mã thì chọn đúng phiên.
 - `tasks/<mã>/<số>.json`: danh sách task của mỗi phiên (trạng thái, quan hệ chặn nhau).
 - Phiên đã dừng và nội dung của chúng đọc qua hàm `listSessions` và `getSessionMessages` của Agent SDK.
 

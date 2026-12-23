@@ -58,6 +58,12 @@ export class Terminals {
 
   bin() { return this.claudeBin || findClaude(); }
 
+  /** an open terminal that already continues this session, if there is one */
+  findResume(id) {
+    const t = [...this.items.values()].find((x) => x.resume === id && !x.exited);
+    return t ? { id: t.id, title: t.title, cwd: t.cwd, resume: t.resume } : null;
+  }
+
   list() {
     return [...this.items.values()].map((t) => ({ id: t.id, title: t.title, cwd: t.cwd, resume: t.resume || '', startedAt: t.startedAt, exited: t.exited }));
   }

@@ -91,7 +91,7 @@ function renderDetailHead() {
   if (!L.sel) { el.innerHTML = '<div class="empty">Chọn một phiên đã dừng để xem lại nội dung hoặc tiếp tục trong terminal. Phiên đang chạy nằm trong danh sách phòng chat.</div>'; return; }
   if (kind === 'live' && live) {
     const hk = L.hooks.installed;
-    el.innerHTML = `<div class="r"><h3>${esc(live.name)}</h3><span class="chip ${live.status === 'busy' ? 'warn' : 'good'}">${live.status === 'busy' ? 'đang làm' : 'rảnh'}</span><span class="chip mono">${esc(live.entrypoint || live.kind)}</span><span class="chip mono">v${esc(live.version)}</span><span class="chip mono">pid ${live.pid}</span></div>
+    el.innerHTML = `<div class="r"><h3>${esc(live.name)}</h3><span class="chip ${live.status === 'busy' ? 'warn' : 'good'}">${live.status === 'busy' ? 'đang làm' : 'rảnh'}</span><span class="chip mono">${esc(live.entrypoint || live.kind)}</span><span class="chip mono">v${esc(live.version)}</span><span class="chip mono">pid ${esc((live.pids || [live.pid]).join(', '))}</span>${live.procs > 1 ? `<span class="chip warn mono" title="Nhiều tiến trình claude cùng mở phiên này">×${live.procs} tiến trình</span>` : ''}</div>
       <div class="mt mono">${esc(live.cwd)}</div><div class="mt">Bắt đầu ${ago(live.startedAt)} · mã phiên <span class="mono">${esc(id.slice(0, 8))}</span></div>
       <div class="r" style="margin-top:8px"><label class="chk"><input type="checkbox" data-act="lApprove" ${live.approvals ? 'checked' : ''}> Duyệt quyền từ MeoPaw (cần bật hook)</label>${live.bridged ? '<button class="btn sm" data-act="lCloseBridge">Đóng cầu nối</button>' : ''}</div>
       ${Object.values(hk).some((n) => n) || L.detail.events?.length ? '' : '<div class="hint">Chưa bật hook nên chưa có luồng hoạt động trực tiếp. Xem tab Hook.</div>'}`;
@@ -317,7 +317,7 @@ function renderExtPanel() {
     body = tasks.length ? tasks.map((t) => `<div class="ltask ${TASK_CLS[t.status]}"><span class="ic">${TASK_ICON[t.status]}</span><div><div class="s">${esc(t.status === 'in_progress' && t.activeForm ? t.activeForm : t.subject)}</div></div></div>`).join('') : '<div class="empty">Phiên này chưa có task nào.</div>';
   } else {
     body = x ? `<div class="item"><div class="r"><span class="nm">${esc(x.name)}</span><span class="chip ${x.status === 'busy' ? 'warn' : 'good'}">${x.status === 'busy' ? 'đang làm' : 'rảnh'}</span></div>
-      <div class="mt mono">${esc(x.cwd)}</div><div class="mt">${esc(x.entrypoint || x.kind)} · v${esc(x.version)} · pid ${x.pid} · mã phiên <span class="mono">${esc(x.sessionId.slice(0, 8))}</span></div></div>
+      <div class="mt mono">${esc(x.cwd)}</div><div class="mt">${esc(x.entrypoint || x.kind)} · v${esc(x.version)} · pid ${esc((x.pids || [x.pid]).join(', '))}${x.procs > 1 ? ` (${x.procs} tiến trình cùng một phiên)` : ''} · mã phiên <span class="mono">${esc(x.sessionId.slice(0, 8))}</span></div></div>
       <label class="chk" style="margin:10px 0"><input type="checkbox" data-act="xApprove" ${x.approvals ? 'checked' : ''}> Duyệt quyền từ MeoPaw (cần bật hook)</label>
       ${x.bridged ? '<div class="bt"><button class="btn sm" data-act="xCloseBridge">Đóng cầu nối</button></div>' : ''}
       <p class="hint">Phòng này và phòng của agent là như nhau: nhắn ở khung chat bên trái, hoặc trong phòng nhóm bằng <span class="mono">@${esc(x.name)} nội dung</span>. Agent trong MeoPaw dùng công cụ send_to_room để nhắn vào đây, MeoPaw sẽ hỏi bạn trước.</p>` : '<div class="empty">Phiên này không còn chạy.</div>';

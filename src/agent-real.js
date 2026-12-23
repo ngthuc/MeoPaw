@@ -3,6 +3,7 @@ import { expandHome, within, clip, parseInbound, now } from './util.js';
 import { Skills } from './skills.js';
 import { VERSION } from './version.js';
 import { showFile, ShowError } from './showfile.js';
+import { pickLive, describeLive } from './claude-local.js';
 
 const AUTO_ALLOW = new Set(['Read', 'Glob', 'Grep', 'Skill', 'TodoWrite', 'Task', 'Agent', 'ListAgents']);
 const PATH_TOOLS = { Read: 'file_path', Write: 'file_path', Edit: 'file_path', NotebookEdit: 'notebook_path', Glob: 'path', Grep: 'path' };
@@ -39,9 +40,12 @@ export function checkPath(roots, cwd, tool, input) {
 
 /** Every room another room can talk to: MeoPaw agents and claude sessions running in a terminal. */
 export function roomList(app, self) {
+  const outside = app.local.live().filter((x) => !x.own && x.name && x.canMessage);
+  const taken = (n) => outside.filter((x) => x.name.toLowerCase() === n.toLowerCase()).length;
   return [
     ...app.store.state.agents.filter((a) => a.name !== self).map((a) => ({ room: a.name, kind: 'agent', role: a.role, status: app.runner.status(a.name), awake: app.sessions.isAwake(a.name) })),
-    ...app.local.live().filter((x) => !x.own && x.name && x.canMessage).map((x) => ({ room: x.name, kind: 'terminal', status: x.status, cwd: x.cwd }))
+    // two sessions with one name cannot both be reached by it, so they are listed by session id instead
+    ...outside.map((x) => ({ room: taken(x.name) > 1 ? x.sessionId.slice(0, 8) : x.name, kind: 'terminal', name: x.name, status: x.status, cwd: x.cwd }))
   ];
 }
 
@@ -57,8 +61,9 @@ function relayAllowed(app, from, to) {
 
 /** the claude session running outside MeoPaw that answers to this name (or session id) */
 export function terminalByName(app, name) {
-  const n = String(name).toLowerCase();
-  return app.local.live().find((x) => !x.own && (x.name.toLowerCase() === n || x.sessionId.toLowerCase().startsWith(n)));
+  const { one, many } = pickLive(app.local.live(), name);
+  if (many.length > 1) throw new Error(`Có ${many.length} phiên claude tên "${name}": ${many.map(describeLive).join('; ')}. Dùng mã phiên (vài ký tự đầu) thay cho tên để chọn đúng phiên.`);
+  return one || undefined;
 }
 
 export async function sendToRoom(app, from, to, body) {
