@@ -178,7 +178,7 @@ function renderLog() {
     if (m.role === 'approval') { h += approvalHTML(m); continue; }
     if (m.role === 'file') { h += fileCardHTML(m, ui.room); continue; }
     if (term) {
-      if (m.role === 'user') h += `<div class="ln u"><span class="pr">❯</span>${linkify(esc(m.text))}${m.from ? `<span class="from">${m.from === 'group' ? 'từ #tổng-hợp' : 'task ' + esc(m.taskId || '')}</span>` : ''}</div>`;
+      if (m.role === 'user') h += `<div class="ln u"><span class="pr">❯</span>${linkify(esc(m.text))}${m.from ? `<span class="from">${m.from === 'group' ? 'từ #tổng-hợp' : 'task ' + esc(m.taskId || '')}</span>` : ''}</div>${attachedHTML(m, ui.room)}`;
       else if (m.role === 'peer') h += peerHTML(m);
       else if (m.role === 'think') h += `<div class="ln th">✻ ${esc(m.text)}</div>`;
       else if (m.role === 'tool') h += toolHTML(m);
@@ -197,6 +197,7 @@ function renderLog() {
 const CMD_A = [['/help', 'Danh sách lệnh'], ['/skills', 'Skill đã nạp'], ['/files', 'Tệp và artifacts'], ['/dirs', 'Thư mục được truy cập'], ['/clear', 'Xóa hội thoại, bắt đầu phiên mới']];
 const CMD_G = [['/report', 'Tổng hợp tình hình các agent'], ['/help', 'Danh sách lệnh']];
 function renderComp() {
+  renderAtts();
   if (isExt()) {
     const x = extLive();
     $('#comp').classList.add('term-in'); $('#pr').textContent = '❯';
@@ -212,7 +213,7 @@ function renderComp() {
   const g = isGroup(), a = g ? null : agent(ui.room);
   $('#comp').classList.toggle('term-in', !g);
   $('#pr').textContent = g ? '#' : '❯';
-  $('#in').placeholder = g ? 'Nhắn vào phòng nhóm. @agent giao việc, /report tổng hợp' : `Nhập yêu cầu cho @${a.name} · / để xem lệnh`;
+  $('#in').placeholder = g ? 'Nhắn vào phòng nhóm. @agent giao việc, /report tổng hợp' : `Nhập yêu cầu cho @${a.name} · / để xem lệnh · dán ảnh bằng Ctrl+V`;
   const busy = !g && a.status === 'working';
   $('#stop').style.display = busy ? '' : 'none';
   $('#chips').innerHTML = g
@@ -400,6 +401,49 @@ async function openRoom(room) {
   renderLog.force = true; renderAll(); $('#in').focus();
 }
 
+/* ---------- files attached to a message: pasted, dropped or picked, uploaded at once, sent with the next message ---------- */
+const attached = new Map();   // room -> [{ name, size, image, busy }]
+let fileMode = 'files';      // what the hidden file picker is for: 'msg' (attach) or 'files' (the room's upload list)
+const isImg = (n) => /\.(png|jpe?g|gif|webp)$/i.test(n);
+const attList = (room = ui.room) => attached.get(room) || [];
+const canAttach = () => !isExt() && !isGroup();
+function attachedHTML(m, room) {
+  if (!m.attach?.length) return '';
+  return `<div class="ln atts">${m.attach.map((f) => `<button type="button" class="att ${f.image ? 'img' : 'file'}" data-act="viewFile" data-a="${esc(room)}|uploads|${encodeURIComponent(f.name)}" title="${esc(f.name)}">${f.image ? `<img src="${fileUrl(room, 'uploads', f.name)}" alt="${esc(f.name)}" loading="lazy">` : `<span class="fn">${esc(f.name)}</span>`}</button>`).join('')}</div>`;
+}
+function renderAtts() {
+  const box = $('#atts'), l = canAttach() ? attList() : [];
+  box.hidden = !l.length;
+  box.innerHTML = l.map((f) => `<div class="att ${f.image ? 'img' : 'file'} ${f.busy ? 'busy' : ''}" title="${esc(f.name)}">${f.image && !f.busy ? `<img src="${fileUrl(ui.room, 'uploads', f.name)}" alt="${esc(f.name)}">` : f.image ? '<span class="ph"></span>' : `<span class="fn">${esc(f.name)}</span>`}${f.busy ? '<span class="sp" aria-label="Đang tải lên"></span>' : ''}<button type="button" class="x" data-act="unattach" data-a="${esc(f.name)}" aria-label="Bỏ ${esc(f.name)}" title="Bỏ khỏi tin nhắn">×</button></div>`).join('');
+}
+/* a pasted screenshot is called "image.png" every time: give it a name of its own so it never replaces an earlier one */
+function attachName(f, taken) {
+  const ext = (f.type.match(/^image\/(png|jpe?g|gif|webp)/) || [])[1];
+  let name = f.name;
+  if (!name || /^(image|screenshot|clipboard|unnamed|blob)(\.\w+)?$/i.test(name)) {
+    const d = new Date(), z = (x) => String(x).padStart(2, '0');
+    name = `anh-dan-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.${ext === 'jpeg' ? 'jpg' : ext || 'png'}`;
+  }
+  const dot = name.lastIndexOf('.'), stem = dot > 0 ? name.slice(0, dot) : name, tail = dot > 0 ? name.slice(dot) : '';
+  for (let i = 2; taken.has(name); i++) name = `${stem}-${i}${tail}`;
+  return name;
+}
+async function attach(list) {
+  if (!canAttach()) return toast(isExt() ? 'Phiên claude ở terminal không nhận tệp đính kèm. Hãy nhắn đường dẫn tệp cho phiên.' : 'Phòng tổng hợp không nhận tệp đính kèm. Hãy vào phòng của agent để gửi ảnh.');
+  const room = ui.room, cur = attached.get(room) || (attached.set(room, []), attached.get(room));
+  for (const f of [...list]) {
+    if (cur.length >= 8) { toast('Mỗi tin đính kèm tối đa 8 tệp'); break; }
+    const name = attachName(f, new Set(cur.map((x) => x.name))), item = { name, size: f.size, image: isImg(name), busy: true };
+    cur.push(item); if (ui.room === room) renderAtts();
+    try {
+      const r = await fetch(`/api/upload/${room}?quiet=1&name=${encodeURIComponent(name)}`, { method: 'POST', body: f });   // quiet: the message itself shows the file
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Không tải lên được ${name}`);
+      item.busy = false;
+    } catch (e) { cur.splice(cur.indexOf(item), 1); toast(e.message); }
+    if (ui.room === room) renderAtts();
+  }
+}
+
 async function upload(list) {
   if (isExt()) return toast('Phiên claude ở terminal không nhận tệp tải lên. Hãy nhắn đường dẫn tệp cho phiên.');
   for (const f of list) {
@@ -425,7 +469,9 @@ const acts = {
   tab: (a) => { if (isGroup()) ui.gtab = a; else ui.tab = a; renderPanel.sig = ''; renderPanel(); },
   send: () => send(),
   stop: () => act(() => api('POST', `/api/rooms/${ui.room}/stop`, {})),
-  attach: () => $('#fileIn').click(),
+  attach: () => { fileMode = 'files'; $('#fileIn').click(); },
+  attachMsg: () => { fileMode = canAttach() ? 'msg' : 'files'; $('#fileIn').click(); },
+  unattach: (a) => { const l = attList(); const i = l.findIndex((x) => x.name === a); if (i >= 0) l.splice(i, 1); renderAtts(); $('#in').focus(); },
   fill: (a) => { const e = $('#in'); e.value = a; e.focus(); autosize(); showCmds(); },
   decide: (a) => { const [id, v] = a.split('|'); act(() => api('POST', `/api/approvals/${id}`, { allow: v === '1' })); },
   report: () => act(() => api('POST', '/api/report', {})),
@@ -499,7 +545,7 @@ document.addEventListener('keydown', (e) => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.id === 'drop') { e.preventDefault(); acts.attach(); }
 });
 document.addEventListener('change', async (e) => {
-  if (e.target.id === 'fileIn') { await upload(e.target.files); e.target.value = ''; }
+  if (e.target.id === 'fileIn') { const l = [...e.target.files]; e.target.value = ''; await (fileMode === 'msg' ? attach(l) : upload(l)); fileMode = 'files'; }
   if (e.target.id === 'skFile') {
     const f = e.target.files[0]; if (!f) return;
     const t = await f.text(), fm = t.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
@@ -512,14 +558,24 @@ document.addEventListener('change', async (e) => {
 });
 document.addEventListener('input', (e) => { if (e.target.id === 'skq') renderSkList(); if (e.target.id === 'in') { autosize(); showCmds(); } });
 $('#chatView').addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
-$('#chatView').addEventListener('drop', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); upload(e.dataTransfer.files); } });
+$('#chatView').addEventListener('drop', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); const l = [...e.dataTransfer.files]; if (canAttach()) attach(l); else upload(l); } });
+/* Ctrl+V of a screenshot or a copied image: attach it. Text that comes along with files (copied from a page or a document) pastes as text. */
+$('#chatView').addEventListener('paste', (e) => {
+  const l = [...(e.clipboardData?.files || [])];
+  if (!l.length || e.clipboardData.getData('text/plain')) return;
+  e.preventDefault(); attach(l); $('#in').focus();
+});
 $('#in').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
 
 async function send() {
-  const el = $('#in'), text = el.value.trim(); if (!text) return;
+  const el = $('#in'), text = el.value.trim(), room = ui.room, list = canAttach() ? attList(room) : [];
+  if (list.some((f) => f.busy)) return toast('Đang tải tệp đính kèm lên, chờ một chút rồi gửi.');
+  if (!text && !list.length) return;
+  const files = list.map((f) => f.name);
   el.value = ''; autosize(); hideCmds(); renderLog.force = true;
-  const r = await act(() => (isExt() ? api('POST', `/api/local/sessions/${extId()}/send`, { text }) : api('POST', `/api/rooms/${ui.room}/send`, { text })));
-  if (!r) { el.value = text; autosize(); }
+  const r = await act(() => (isExt() ? api('POST', `/api/local/sessions/${extId()}/send`, { text }) : api('POST', `/api/rooms/${room}/send`, files.length ? { text, files } : { text })));
+  if (!r) { el.value = text; autosize(); return; }
+  if (files.length) { attached.set(room, attList(room).filter((f) => !files.includes(f.name))); if (ui.room === room) renderAtts(); }
 }
 function autosize() { const t = $('#in'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 160) + 'px'; }
 function showCmds() {

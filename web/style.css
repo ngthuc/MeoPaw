@@ -484,3 +484,22 @@ body.sharepage{margin:0;min-height:100vh;height:auto;overflow:auto;display:flex;
 @media (prefers-reduced-motion:reduce){#loading img{animation:none;opacity:.9}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .sharelogo{flex:none;display:block}
+
+/* files attached to a message */
+.atts{display:flex;gap:8px;flex-wrap:wrap;padding:6px 2px 2px}
+.atts[hidden]{display:none}
+.comp .att{position:relative;display:inline-flex;align-items:center;max-width:220px}
+.comp .att.img img{display:block;height:60px;max-width:110px;object-fit:cover;border-radius:8px;border:1px solid var(--line);background:var(--panel2)}
+.comp .att.file{border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:6px 10px;font-size:12px}
+.att .fn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.att .x{position:absolute;top:-7px;right:-7px;width:20px;height:20px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:14px;line-height:1;display:grid;place-items:center;padding:0}
+.att .x:hover{background:var(--bad);color:#fff;border-color:var(--bad)}
+.att.busy img,.att.busy .fn{opacity:.4}
+.comp .att .ph{display:block;width:60px;height:60px;border-radius:8px;border:1px solid var(--line);background:var(--panel2)}
+.att .sp{position:absolute;inset:0;margin:auto;width:18px;height:18px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:attspin .8s linear infinite}
+@keyframes attspin{to{transform:rotate(360deg)}}
+.ln.atts{display:flex;gap:8px;flex-wrap:wrap;padding:2px 20px 6px 40px}
+.ln.atts .att{border:0;background:none;padding:0;cursor:pointer}
+.ln.atts .att.img img{display:block;max-height:180px;max-width:280px;border-radius:8px;border:1px solid var(--line)}
+.ln.atts .att.file{border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:6px 10px;font-size:12px;color:var(--ink)}
+@media (prefers-reduced-motion:reduce){.att .sp{animation:none}}

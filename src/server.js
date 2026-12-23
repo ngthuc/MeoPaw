@@ -25,6 +25,7 @@ const COOKIE = 'meopaw_token';
 const require = createRequire(import.meta.url);
 const VENDOR = { '/vendor/xterm.js': '@xterm/xterm/lib/xterm.js', '/vendor/xterm.css': '@xterm/xterm/css/xterm.css', '/vendor/addon-fit.js': '@xterm/addon-fit/lib/addon-fit.js' };
 const MAX_UPLOAD = 100 * 1024 * 1024;
+const MAX_ATTACH = 8;
 
 class HttpError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 
@@ -119,10 +120,31 @@ export async function createApp(opts) {
     else store.post('group', { role: 'sys', text: 'Dùng @tên-agent để giao việc hoặc /report để tổng hợp' });
   }
 
-  function agentSend(name, text) {
-    store.post(name, { role: 'user', who: 'bạn', text });
+  /**
+   * Files the user attached to a message must already be in the room's uploads folder (the page uploads them first).
+   * Only names that really are files there are accepted, so a message cannot point the agent at any other path.
+   */
+  function attachments(room, names) {
+    if (names === undefined || names === null) return [];
+    if (!Array.isArray(names) || names.length > MAX_ATTACH) throw new HttpError(400, `Đính kèm tối đa ${MAX_ATTACH} tệp mỗi tin`);
+    const dir = store.uploadsDir(room), out = [], seen = new Set();
+    for (const n of names) {
+      if (typeof n !== 'string' || safeFileName(n) !== n || seen.has(n)) throw new HttpError(400, 'Tên tệp đính kèm không hợp lệ');
+      seen.add(n);
+      const file = path.join(dir, n);
+      let st; try { st = fs.statSync(file); } catch { st = null; }
+      if (!within(dir, file) || !st || !st.isFile()) throw new HttpError(400, `Không thấy tệp đính kèm “${n}” trong thư mục tải lên`);
+      out.push({ name: n, size: st.size, path: file, image: /\.(png|jpe?g|gif|webp)$/i.test(n) });
+    }
+    return out;
+  }
+
+  function agentSend(name, text, files = []) {
+    store.post(name, { role: 'user', who: 'bạn', text, ...(files.length ? { attach: files.map(({ name: n, size, image }) => ({ name: n, size, image })) } : {}) });
     if (text.startsWith('/')) return agentCommand(name, text);
-    runner.send(name, text, {});
+    // the agent reads the files itself (the Read tool shows images), so it gets their real paths
+    const note = files.length ? `\n\n[Tệp đính kèm, đọc bằng công cụ Read:\n${files.map((f) => `- ${f.path}`).join('\n')}]` : '';
+    runner.send(name, (text || 'Xem tệp đính kèm.') + note, {});
   }
 
   function agentCommand(name, text) {
@@ -220,7 +242,7 @@ export async function createApp(opts) {
     fs.createReadStream(file).pipe(res);
   }
 
-  function upload(req, res, room, rawName) {
+  function upload(req, res, room, rawName, quiet = false) {
     if (!roomOk(room)) throw new HttpError(404, 'Không có phòng này');
     const name = safeFileName(rawName || 'file');
     const len = Number(req.headers['content-length'] || 0);
@@ -232,7 +254,7 @@ export async function createApp(opts) {
     const out = fs.createWriteStream(file);
     req.on('data', (c) => { n += c.length; if (n > MAX_UPLOAD && !failed) { failed = true; out.destroy(); fs.rmSync(file, { force: true }); send(res, 413, { error: 'Tệp quá lớn (tối đa 100 MB)' }); req.destroy(); } });
     req.pipe(out);
-    out.on('finish', () => { if (failed) return; store.post(room, { role: 'sys', text: `Đã tải lên: ${name}` }); store.emit('event', { t: 'files', room }); send(res, 200, { name, size: n }); });
+    out.on('finish', () => { if (failed) return; if (!quiet) store.post(room, { role: 'sys', text: `Đã tải lên: ${name}` }); store.emit('event', { t: 'files', room }); send(res, 200, { name, size: n }); });
     out.on('error', () => { if (!failed) send(res, 500, { error: 'Không ghi được tệp' }); });
   }
 
@@ -306,9 +328,12 @@ export async function createApp(opts) {
       if (m === 'POST' && act === 'send') {
         const b = await readJson(req);
         const text = String(b.text || '').trim();
-        if (!text) throw new HttpError(400, 'Tin nhắn trống');
+        if (room === 'group' && b.files?.length) throw new HttpError(400, 'Phòng tổng hợp không nhận tệp đính kèm. Hãy gửi ảnh trong phòng của agent.');
+        const files = attachments(room, b.files);
+        if (!text && !files.length) throw new HttpError(400, 'Tin nhắn trống');
         if (text.length > 20000) throw new HttpError(400, 'Tin nhắn quá dài');
-        if (room === 'group') groupSend(text); else agentSend(room, text);
+        if (files.length && text.startsWith('/')) throw new HttpError(400, 'Lệnh bắt đầu bằng / không kèm tệp');
+        if (room === 'group') groupSend(text); else agentSend(room, text, files);
         return send(res, 202, { ok: true });
       }
       if (m === 'POST' && act === 'stop') return send(res, 200, { stopped: room !== 'group' && runner.stop(room) });
@@ -336,7 +361,7 @@ export async function createApp(opts) {
       const q = new URLSearchParams({ o: owner, kind, n: name, k: shareKey(owner, kind, name) });
       return send(res, 200, { url: `/share.html?${q}` });
     }
-    if (m === 'POST' && (g = p.match(/^\/api\/upload\/([a-z0-9_-]+)$/))) return upload(req, res, g[1], url.searchParams.get('name'));
+    if (m === 'POST' && (g = p.match(/^\/api\/upload\/([a-z0-9_-]+)$/))) return upload(req, res, g[1], url.searchParams.get('name'), url.searchParams.get('quiet') === '1');
     if ((g = p.match(/^\/api\/file\/([a-z0-9_-]+)\/(uploads|outputs)\/(.+)$/)) && m === 'GET') {
       const name = decodeURIComponent(g[3]);
       return serveFile(req, res, resolveFile(g[1], g[2], name), name);

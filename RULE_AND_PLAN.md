@@ -151,6 +151,13 @@ Nếu hook đang trỏ tới một cổng khác (ví dụ trước đây bạn c
 └── group/                tệp và artifacts của phòng nhóm
 ```
 
+### Đính kèm tệp và dán ảnh vào tin nhắn
+- Trong phòng của agent: dán ảnh bằng Ctrl+V (ảnh chụp màn hình hoặc ảnh sao chép), kéo thả tệp vào khung chat, hoặc bấm nút kẹp giấy. Tệp được tải lên thư mục `uploads` của agent ngay, hiện thành ô nhỏ phía trên khung nhập (có nút × để bỏ) và đi kèm tin nhắn tiếp theo. Có thể gửi tin chỉ có ảnh. Tối đa 8 tệp mỗi tin.
+- Ảnh dán vào có tên `anh-dan-<ngày>-<giờ>.png` (thêm `-2`, `-3` nếu trùng) nên không ghi đè ảnh trước. Văn bản đi kèm trong clipboard thì dán như văn bản.
+- Agent nhận đường dẫn thật của tệp trong tin và đọc bằng công cụ Read (Read hiển thị được ảnh). MeoPaw chỉ nhận tên tệp có trong thư mục `uploads` của đúng phòng đó, không nhận đường dẫn tùy ý.
+- Phòng tổng hợp và phiên `claude` ở terminal không nhận tệp đính kèm; với phiên ở terminal hãy nhắn đường dẫn tệp.
+
+
 Tất cả là tệp thường, bạn có thể xem, sao lưu hoặc xóa trực tiếp. Sự kiện hook, hội thoại cầu nối và nội dung terminal chỉ nằm trong bộ nhớ, không ghi ra đĩa. Phiên hội thoại của Claude do Claude Code lưu theo cách mặc định của nó.
 
 ## Bảo mật
