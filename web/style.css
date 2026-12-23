@@ -446,7 +446,8 @@ a:hover{filter:brightness(1.15)}
 #ctx button.danger{color:var(--bad,#c0362c)}
 
 /* the stand-alone page for a shared file */
-body.sharepage{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink)}
+/* the app page never scrolls (overflow:hidden on body), this page must */
+body.sharepage{margin:0;min-height:100vh;height:auto;overflow:auto;display:flex;flex-direction:column;background:var(--bg);color:var(--ink)}
 .sharebar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
 .sharebar h1{flex:1;min-width:0;margin:0;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sharemain{flex:1;box-sizing:border-box;width:100%;max-width:1180px;margin:0 auto;padding:16px}
@@ -468,3 +469,6 @@ body.sharepage{margin:0;min-height:100vh;display:flex;flex-direction:column;back
 .stack .avb{margin-left:-6px}
 .stack .avb:first-child{margin-left:0}
 .stack .avb .av{margin-left:0}
+
+/* the hidden attribute must win over .btn{display:...} (the share page hides Delete and Back when signed out) */
+[hidden]{display:none !important}

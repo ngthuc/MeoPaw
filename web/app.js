@@ -309,14 +309,20 @@ function fileCardHTML(m, room) {
   }).join('');
 }
 
-async function openViewer(owner, kind, name, opts) { return openViewerAt(fileUrl(owner, kind, name), name, opts); }
+async function openViewer(owner, kind, name, opts = {}) {
+  /* a file in uploads or outputs can also open on its own page (the share page) */
+  return openViewerAt(fileUrl(owner, kind, name), name, { ...opts, page: ['uploads', 'outputs'].includes(kind) ? `${owner}|${kind}|${encodeURIComponent(name)}` : '' });
+}
 
 /* opts.full opens it at full screen straight away */
 async function openViewerAt(url, name, opts = {}) {
-  const foot = `<a class="btn" href="${url}" target="_blank" rel="noopener">Mở tab mới</a><a class="btn" href="${url}" download="${esc(name)}">Tải xuống</a><button class="btn pri" data-act="close">Xong</button>`;
   let v;
   try { v = await viewerBody(url, name); } catch (e) { return toast(e.message); }
-  openModal(name, v.html, (v.raw !== undefined ? `<button class="btn" data-act="rawToggle" data-a="${encodeURIComponent(v.raw)}">Xem dạng thô</button>` : '') + foot, 'viewer');
+  openModal(name, v.html, '', 'viewer');
+  /* the only extra buttons live in the header: raw text (Markdown only) and "open on its own page" */
+  const hb = $('#modal .hb');
+  if (opts.page) hb.insertAdjacentHTML('afterbegin', `<button class="btn ghost sm" data-act="shareFile" data-a="${opts.page}" title="Mở ở tab mới, chỉ có phần xem">Mở trang riêng ↗</button>`);
+  if (v.raw !== undefined) hb.insertAdjacentHTML('afterbegin', `<button class="btn ghost sm" data-act="rawToggle" data-a="${encodeURIComponent(v.raw)}">Xem dạng thô</button>`);
   v.mount?.($('#modal'));
   if (opts.full) { const c = $('#modal .card'), b = c.querySelector('[data-act="cardFull"]'); c.classList.add('full'); if (b) { b.textContent = 'Thu nhỏ lại'; b.setAttribute('aria-pressed', 'true'); } mmRefit(); }
 }

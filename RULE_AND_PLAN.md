@@ -127,7 +127,7 @@ Nếu hook đang trỏ tới một cổng khác (ví dụ trước đây bạn c
 
 ## Chia sẻ artifact
 
-- **Bấm dòng artifact** mở hộp xem toàn màn hình. **Nút ba chấm** ở cuối dòng là nơi duy nhất có thao tác: **Chia sẻ** và **Xóa** (xóa có hộp xác nhận).
+- **Bấm dòng artifact** mở hộp xem toàn màn hình. Hộp không có chân nút: đầu hộp chỉ có **Xem dạng thô** (Markdown), **Mở trang riêng** (cùng việc với Chia sẻ), **Thu nhỏ lại** và **Đóng**. Tệp do agent chọn hiện ngoài `outputs` thì không có trang riêng nên không có nút này. **Nút ba chấm** ở cuối dòng là nơi duy nhất có thao tác: **Chia sẻ** và **Xóa** (xóa có hộp xác nhận).
 - **Chia sẻ** gọi `POST /api/share {owner, kind, name}` và mở `/share.html?o=…&kind=…&n=…&k=…` ở tab mới. Trang này chỉ có phần xem theo loại tệp, với header gồm tên tệp, nút **Về phòng chat** và nút **Xóa** (bấm hai lần trong 4 giây).
 - **Mã `k` chỉ có tác dụng với đúng một tệp.** Nó là HMAC-SHA256 của `share|<phòng>|<uploads hoặc outputs>|<tên tệp>` với khóa là token của máy chủ, nên không lộ token, không mở được tệp khác, thư mục khác, phòng khác, và chỉ cho phép đọc (`GET`). Xóa, gọi API khác, hay mở trang chính đều vẫn cần token.
 - **Trình duyệt chưa đăng nhập** (ví dụ trình duyệt khác trên cùng máy) vẫn xem được tệp qua liên kết, nhưng nút Xóa và Về phòng chat bị ẩn. Muốn xóa hoặc quay về phòng, mở MeoPaw bằng địa chỉ có `?token=`.
