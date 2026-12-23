@@ -114,3 +114,26 @@ test('the share page, the viewer and the artifact rows ship the pieces the desig
     for (const mark of ['.kebab', '#ctx', '.sharebar', '.pres', '.avb']) assert.ok(css.includes(mark), mark);
   } finally { await t.cleanup(); }
 });
+
+test('the share page can scroll and keeps Delete and Back hidden when signed out', async () => {
+  const t = await startApp();
+  try {
+    const css = (await t.call('GET', '/style.css')).text;
+    // the app page has overflow:hidden on body; the share page must override it or long files cannot be scrolled
+    assert.match(css, /body\.sharepage\{[^}]*overflow:auto/);
+    assert.match(css, /\[hidden\]\{display:none !important\}/);
+  } finally { await t.cleanup(); }
+});
+
+test('the viewer dialog has no footer buttons; extra actions sit in the header and the file opens on its own page', async () => {
+  const t = await startApp();
+  try {
+    const app = (await t.call('GET', '/app.js')).text;
+    const fn = app.slice(app.indexOf('async function openViewerAt'), app.indexOf('/* ---------- agents / skills UI'));
+    for (const gone of ['Mở tab mới', 'Tải xuống', '>Xong<', 'foot']) assert.ok(!fn.includes(gone), `the dialog still has ${gone}`);
+    assert.ok(fn.includes('Mở trang riêng') && fn.includes('data-act="shareFile"'));
+    assert.ok(fn.includes('Xem dạng thô'));
+    // files that are not in uploads or outputs (shown by an agent) have no own page, so no button is offered
+    assert.ok(app.includes("['uploads', 'outputs'].includes(kind) ?"));
+  } finally { await t.cleanup(); }
+});

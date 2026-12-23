@@ -35,7 +35,7 @@ MeoPaw mở một server local, in ra địa chỉ có token rồi mở giao di�
 - **Kho skill:** tạo, sửa, nhập skill dạng `SKILL.md` và gán cho từng agent.
 - **MCP tích hợp sẵn:** agent gọi ngược lại MeoPaw để đăng tin, xem agent khác và tạo task.
 - **Panel mỗi phòng:** tệp tải lên, thư mục được truy cập, artifacts, cấu hình agent.
-- **Artifacts:** mỗi dòng chỉ có nút ba chấm (Chia sẻ, Xóa). Bấm vào dòng để xem toàn màn hình. **Chia sẻ** mở một trang riêng chỉ có phần xem theo loại tệp (Markdown, HTML, PDF, ảnh, Excalidraw), có tên tệp, nút về phòng chat và nút xóa. Liên kết là địa chỉ local nên mở được ở tab khác hoặc trình duyệt khác trên cùng máy.
+- **Artifacts:** mỗi dòng chỉ có nút ba chấm (Chia sẻ, Xóa). Bấm vào dòng để xem toàn màn hình; đầu hộp xem có nút **Mở trang riêng** để mở cùng phần xem đó ở tab mới. **Chia sẻ** mở một trang riêng chỉ có phần xem theo loại tệp (Markdown, HTML, PDF, ảnh, Excalidraw), có tên tệp, nút về phòng chat và nút xóa. Liên kết là địa chỉ local nên mở được ở tab khác hoặc trình duyệt khác trên cùng máy.
 - **Avatar:** bấm avatar của một agent (đầu phòng nhóm, trong tin nhắn, ở tab Agent) để mở phòng chat của agent đó.
 - **Trình xem:** Markdown (kèm sơ đồ Mermaid như sequence, flowchart, có phóng to, kéo, toàn màn hình, và liên kết `#mục` trong tài liệu), HTML (khung cô lập), PDF, ảnh, Excalidraw (xem, phóng to, kéo), văn bản.
 - **Giao diện:** chọn Hệ thống, Tối hoặc Sáng (nhớ lựa chọn trong trình duyệt), thanh bên, bảng phụ và danh sách phiên đều thu gọn được. Hoạt động trực tiếp của phiên `claude` nằm ở bảng phụ bên phải.
