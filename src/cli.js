@@ -176,9 +176,18 @@ export async function main(argv) {
   if (o.open) openBrowser(url);
 
   await new Promise((resolve) => {
-    const stop = async () => { console.log('\nĐang dừng…'); try { await srv.close(); } catch { /* already closed */ } resolve(); };
-    process.once('SIGINT', stop);
-    process.once('SIGTERM', stop);
+    let stopping = 0;
+    const stop = async () => {
+      // a second Ctrl+C only says that closing is under way; the third leaves at once. The claude processes that MeoPaw
+      // opened end by themselves when MeoPaw is gone, but closing them here keeps their sessions tidy.
+      if (++stopping > 1) { if (stopping > 2) process.exit(130); console.log('\nĐang đóng các phiên đã mở, chờ thêm chút (Ctrl+C lần nữa để thoát ngay)…'); return; }
+      console.log('\nĐang dừng và đóng các phiên đã mở…');
+      const force = setTimeout(() => { console.log('Quá thời gian chờ, thoát.'); process.exit(1); }, 12000); force.unref?.();
+      try { await srv.close(); } catch { /* already closed */ }
+      clearTimeout(force);
+      resolve();
+    };
+    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, stop);      // SIGHUP: the terminal window was closed
   });
   return 0;
 }

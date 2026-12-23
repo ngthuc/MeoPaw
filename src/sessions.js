@@ -18,6 +18,7 @@ export class Sessions {
     this.live = new Map();      // agent -> { session, lastActive }
     this.opening = new Map();   // agent -> Promise
     this.restartAfter = new Set();
+    this.stopped = false;       // set when MeoPaw is stopping: nothing may open or stay open after that
     this.timer = null;
     this.onChange = null;
   }
@@ -41,7 +42,9 @@ export class Sessions {
     if (!a) return null;
     if (a.awake === false) { a.awake = true; this.store.save(); this.changed(); this.sys(name, `@${name} đã quay lại vì có việc mới`); }
     if (!this.real) return null;
-    return this._open(name);
+    const session = await this._open(name);
+    if (!session) throw new Error('Agent không còn hoạt động hoặc MeoPaw đang dừng');   // never fall back to a one-off process
+    return session;
   }
 
   async _open(name) {
@@ -49,11 +52,15 @@ export class Sessions {
     if (cur?.session.alive) return cur.session;
     if (this.opening.has(name)) return this.opening.get(name);
     const a = this.store.agent(name);
+    if (!a || this.stopped) return null;
     const p = this.engine.openSession({
       runner: this.runner, store: this.store, agent: a, room: name, opts: this.opts,
       onForeign: (v) => this.runner.setForeign(name, v),
       onEnd: (why) => this._ended(name, why)
-    }).then((session) => {
+    }).then(async (session) => {
+      // opening takes a few seconds. If the agent was deleted, or MeoPaw began to stop, in the meantime, nobody
+      // will ever close this session, so it is closed here instead of being left running as an orphan.
+      if (this.stopped || this.store.agent(name) !== a) { await session.close().catch(() => {}); return null; }
       this.live.set(name, { session, lastActive: now() });
       this.changed();
       return session;
@@ -94,6 +101,8 @@ export class Sessions {
   }
 
   async _close(name) {
+    const pending = this.opening.get(name);
+    if (pending) await pending.catch(() => {});      // a session that is still opening is closed once it is there
     const l = this.live.get(name);
     if (!l) return;
     l.closing = true;
@@ -137,6 +146,10 @@ export class Sessions {
 
   async closeAll() {
     clearInterval(this.timer);
+    this.stopped = true;
+    // sessions still opening close themselves when they arrive (see _open); wait for them, but not for ever
+    const pending = Promise.allSettled([...this.opening.values()]);
+    await Promise.race([pending, new Promise((r) => { const t = setTimeout(r, 8000); t.unref?.(); })]);
     await Promise.all([...this.live.keys()].map((n) => this._close(n).catch(() => {})));
   }
 }
