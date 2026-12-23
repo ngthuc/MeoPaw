@@ -40,6 +40,7 @@ npx @ngthuc/meopaw@latest --mock
 | `--max-turns <số>` | Giới hạn số lượt gọi công cụ cho mỗi yêu cầu |
 | `--user-settings` | Nạp thêm cài đặt, skill và hook cá nhân trong `~/.claude` |
 | `--sync-hooks` | Mỗi lần khởi động, chuyển hook MeoPaw đã cài sang đúng cổng đang chạy |
+| `--idle-sleep <phút>` | Cho agent tự đi ngủ sau chừng ấy phút không có việc (mặc định tắt) |
 | `--claude-dir <thư mục>` | Thư mục cấu hình Claude Code để đọc phiên và task, mặc định `~/.claude` (hoặc biến `CLAUDE_CONFIG_DIR`) |
 | `--no-open` | Không tự mở trình duyệt |
 | `--mock` | Chế độ mô phỏng, không gọi Claude |
@@ -56,7 +57,28 @@ npx @ngthuc/meopaw@latest --mock
 - **Trình xem:** Markdown, HTML (chạy trong khung cô lập), PDF, ảnh, văn bản. Tệp `.excalidraw` được vẽ thành SVG chỉ đọc bằng mã tự viết `web/excalidraw.js`, không dùng thư viện và không gọi mạng, có phóng to bằng cuộn chuột, kéo để di chuyển, bấm đúp để vừa khung. Hỗ trợ hình chữ nhật, thoi, elip, đường, mũi tên (kèm đầu mũi tên), nét vẽ tay, chữ, ảnh và khung. Nét vẽ gọn chứ không giống kiểu vẽ tay của Excalidraw, phần tử loại khác bị bỏ qua và được báo số lượng.
 - **Mở tệp trong trình xem (`show_file`):** agent gọi công cụ này với đường dẫn một tệp để người dùng xem ngay trong MeoPaw, không cần mở ứng dụng ngoài. Tệp có thể nằm ở bất kỳ thư mục nào agent được cấp (không bắt buộc nằm trong `outputs`). Phòng chat hiện một thẻ có tên, kích thước, thư mục và nút Mở. Đường dẫn được kiểm tra thật (theo cả symlink) lúc agent gọi và lúc bạn bấm mở, nên tệp ngoài các thư mục được cấp bị từ chối. Thẻ chỉ mở được đúng tệp mà agent đã chọn.
 - **Giao diện:** ba chế độ màu Hệ thống (theo hệ điều hành), Tối và Sáng ở cuối thanh bên. Thanh bên, bảng phụ bên phải, danh sách phiên và danh sách skill đều có nút thu gọn. Lựa chọn lưu trong `localStorage` của trình duyệt (khóa `meopaw.ui`), không gửi đi đâu. Luồng hoạt động (hook) của phiên đang chọn hiện ở bảng phụ bên phải của mục Claude Code trên máy; màn hình hẹp mở bằng nút Hoạt động. Màu của terminal nhúng đổi theo chế độ màu.
-- **Claude Code trên máy:** xem phiên và task của `claude` đang chạy, nhắn tin, hook, terminal. Chi tiết ở mục [Làm việc với Claude Code đang chạy trên máy](#làm-việc-với-claude-code-đang-chạy-trên-máy).
+- **Phòng chat thống nhất:** agent và phiên `claude` đang chạy ở terminal đều là phòng trong cùng một danh sách. Chi tiết ở mục [Thức, ngủ và các phòng nói chuyện với nhau](#thức-ngủ-và-các-phòng-nói-chuyện-với-nhau).
+- **Claude Code trên máy:** xem lại phiên đã dừng, nhắn tin, hook, terminal. Chi tiết ở mục [Làm việc với Claude Code đang chạy trên máy](#làm-việc-với-claude-code-đang-chạy-trên-máy).
+
+## Thức, ngủ và các phòng nói chuyện với nhau
+
+**Agent thức hay ngủ.** Một agent thức là một tiến trình `claude` đang mở với tên của agent (đặt qua `--name`). Phiên này giữ nguyên giữa các yêu cầu, nên hội thoại liên tục và các phiên `claude` khác trên máy thấy nó trong `ListAgents` rồi nhắn được bằng `SendMessage`.
+- **Cho ngủ** (nút ở đầu phòng, hoặc `POST /api/agents/<tên>/sleep`): dừng yêu cầu đang chạy, đóng tiến trình. Cấu hình, lịch sử, task, skill, tệp và mã phiên được giữ.
+- **Đánh thức** (nút, `POST /api/agents/<tên>/wake`, hoặc chỉ cần nhắn tin hay có task mới): mở lại bằng `resume`, nên agent nhớ ngữ cảnh cũ.
+- Trạng thái thức hoặc ngủ lưu trong `state.json`. Khi khởi động lại, các agent đang thức được mở lại lần lượt. Agent mới tạo luôn thức.
+- `--idle-sleep <phút>` cho agent tự ngủ khi không có việc. Mỗi agent thức là một tiến trình `claude`, nên hãy cho ngủ những agent ít dùng.
+- Xóa agent vẫn có, nhưng không còn là cách duy nhất để một agent ngừng chạy.
+
+**Tin nhắn từ phiên khác tới agent.** MeoPaw đặt `crossSessionInbound: accept` cho phiên agent, vì ứng dụng SDK không có hộp thoại để người dùng duyệt tin giữ lại. Hệ quả: một phiên `claude` bất kỳ trên máy bạn nhắn tới tên agent là agent nhận và xử lý, với quyền hạn đã đặt cho agent đó. Quyền ghi tệp và chạy lệnh vẫn do bạn duyệt trong phòng của agent. Tin hiện trong phòng với dòng “từ <tên phiên gửi>”, nên bạn luôn thấy ai đã nhắn gì.
+
+**Mọi phòng đều như nhau.** Danh sách bên trái gồm agent của MeoPaw và các phiên `claude` đang chạy ở terminal (nhãn `terminal`). Phòng của phiên terminal hiện hội thoại lấy từ tệp lưu của phiên cộng với tin MeoPaw đã gửi, task, hoạt động (cần hook) và ô nhắn tin. Phòng nhóm: `@tên nội dung` giao task cho agent mang tên đó; nếu không có agent nào, và có phiên terminal mang tên đó thì tin được chuyển tới phiên ấy. Nếu trùng tên, agent được ưu tiên.
+
+**Công cụ cho agent** (MCP của MeoPaw):
+- `list_rooms`: liệt kê agent khác và phiên terminal nhắn được.
+- `send_to_room(room, text)`: gửi tin. Tới agent khác: tin hiện trong phòng của cả hai, agent nhận được đánh thức nếu đang ngủ rồi trả lời bằng chính công cụ này. Tới phiên terminal: đi qua cầu nối nhắn tin.
+- `read_room(room, limit)`: đọc các tin gần đây của một phòng, để xem phản hồi.
+
+**Phân quyền và giới hạn.** Nhắn giữa các agent không cần hỏi. Nhắn vào phiên terminal mặc định **hỏi bạn từng tin** trong phòng của agent gửi; chỉ khi bật “Cho agent nhắn tới phiên claude ở terminal mà không hỏi” ở tab Agent thì mới bỏ qua bước hỏi. Mỗi cặp phòng chỉ được gửi tối đa 20 tin mỗi giờ để hai bên không trả lời nhau mãi. Tin tới phiên terminal vẫn tính vào hạn mức gói như một lượt hỏi, và phiên nhận có thể từ chối tin lạ. MeoPaw không cố vượt qua bước đó.
 
 ## Làm việc với Claude Code đang chạy trên máy
 

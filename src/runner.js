@@ -11,28 +11,37 @@ export class Runner {
     this.opts = opts;
     this.live = new Map();      // agent -> { abort, queue: [], busy }
     this.approvals = new Map(); // id -> { agent, room, msgId, resolve }
+    this.sessions = null;       // wake and sleep, set by the server
   }
 
   state(name) {
-    if (!this.live.has(name)) this.live.set(name, { abort: null, queue: [], busy: false });
+    if (!this.live.has(name)) this.live.set(name, { abort: null, queue: [], busy: false, foreign: false });
     return this.live.get(name);
   }
 
-  isBusy(name) { return this.state(name).busy; }
+  isBusy(name) { const s = this.state(name); return s.busy || s.foreign; }
   status(name) { return this.isBusy(name) ? 'working' : 'idle'; }
-  active() { return [...this.live.values()].filter((s) => s.busy).length; }
+  active() { return [...this.live.values()].filter((s) => s.busy || s.foreign).length; }
+
+  /** another claude session started a turn in this agent by messaging it */
+  setForeign(name, on) {
+    const st = this.state(name);
+    st.foreign = !!on;
+    this.emitStatus(name);
+    if (!on && st.queue.length && !st.busy) this.drain(name);
+  }
 
   pending(name) { let n = 0; for (const a of this.approvals.values()) if (a.agent === name) n++; return n; }
   emitPending(name) { this.store.emit('event', { t: 'pending', agent: name, count: this.pending(name) }); }
 
-  emitStatus(name) { this.store.emit('event', { t: 'status', agent: name, status: this.status(name), queued: this.state(name).queue.length }); }
+  emitStatus(name) { this.store.emit('event', { t: 'status', agent: name, status: this.status(name), queued: this.state(name).queue.length, awake: this.sessions ? this.sessions.isAwake(name) : true }); }
 
   /** queue a prompt for an agent; resolves with { text, artifacts, error } */
   send(name, prompt, ctx = {}) {
     return new Promise((resolve) => {
       const st = this.state(name);
       st.queue.push({ prompt, ctx, resolve });
-      if (st.busy) {
+      if (st.busy || st.foreign) {
         this.store.post(name, { role: 'sys', text: 'Agent đang bận, yêu cầu đã xếp hàng' });
         this.emitStatus(name);
       } else this.drain(name);
@@ -41,7 +50,7 @@ export class Runner {
 
   async drain(name) {
     const st = this.state(name);
-    if (st.busy) return;
+    if (st.busy || st.foreign) return;
     st.busy = true;
     try {
       while (st.queue.length) {
@@ -53,7 +62,10 @@ export class Runner {
         const before = new Map(listDir(this.store.outputsDir(name)).map((f) => [f.name, f.mtime]));
         let result;
         try {
-          result = await this.engine.runTurn({ runner: this, store: this.store, agent, prompt: job.prompt, room: name, abort: st.abort, opts: this.opts, ctx: job.ctx });
+          const session = this.sessions ? await this.sessions.ensure(name) : null;
+          result = session
+            ? await session.run({ prompt: job.prompt, abort: st.abort })
+            : await this.engine.runTurn({ runner: this, store: this.store, agent, prompt: job.prompt, room: name, abort: st.abort, opts: this.opts, ctx: job.ctx });
         } catch (e) {
           result = { text: '', error: e?.name === 'AbortError' ? 'Đã dừng' : String(e?.message || e) };
         }
@@ -65,6 +77,7 @@ export class Runner {
         else if (result.error) this.store.post(name, { role: 'sys', text: `Lỗi: ${clip(result.error, 400)}`, error: true });
         if (result.sessionId && result.sessionId !== agent.sessionId) { agent.sessionId = result.sessionId; this.store.save(); }
         st.abort = null;
+        this.sessions?.touch(name);
         job.resolve({ text: result.text || '', artifacts, error: stopped ? 'Đã dừng' : result.error });
       }
     } finally {
@@ -78,7 +91,8 @@ export class Runner {
     for (const j of st.queue.splice(0)) j.resolve({ text: '', artifacts: [], error: 'Đã dừng' });
     for (const [id, a] of this.approvals) if (a.agent === name) this.decide(id, false, 'Đã dừng');
     st.abort?.abort();
-    return st.busy;
+    if (st.foreign) this.sessions?.interrupt(name);
+    return st.busy || st.foreign;
   }
 
   /** ask the user to allow a tool call; resolves true/false */

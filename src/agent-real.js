@@ -1,10 +1,10 @@
 import path from 'node:path';
-import { expandHome, within, clip } from './util.js';
+import { expandHome, within, clip, parseInbound, now } from './util.js';
 import { Skills } from './skills.js';
 import { VERSION } from './version.js';
 import { showFile, ShowError } from './showfile.js';
 
-const AUTO_ALLOW = new Set(['Read', 'Glob', 'Grep', 'Skill', 'TodoWrite', 'Task', 'Agent']);
+const AUTO_ALLOW = new Set(['Read', 'Glob', 'Grep', 'Skill', 'TodoWrite', 'Task', 'Agent', 'ListAgents']);
 const PATH_TOOLS = { Read: 'file_path', Write: 'file_path', Edit: 'file_path', NotebookEdit: 'notebook_path', Glob: 'path', Grep: 'path' };
 const WRITE_TOOLS = new Set(['Write', 'Edit', 'NotebookEdit']);
 
@@ -37,6 +37,60 @@ export function checkPath(roots, cwd, tool, input) {
   return null;
 }
 
+/** Every room another room can talk to: MeoPaw agents and claude sessions running in a terminal. */
+export function roomList(app, self) {
+  return [
+    ...app.store.state.agents.filter((a) => a.name !== self).map((a) => ({ room: a.name, kind: 'agent', role: a.role, status: app.runner.status(a.name), awake: app.sessions.isAwake(a.name) })),
+    ...app.local.live().filter((x) => !x.own && x.name && x.canMessage).map((x) => ({ room: x.name, kind: 'terminal', status: x.status, cwd: x.cwd }))
+  ];
+}
+
+const RELAY_LIMIT = 20; // messages per hour between the same two rooms, so two rooms cannot answer each other forever
+function relayAllowed(app, from, to) {
+  app.relay ||= new Map();
+  const key = `${from}>${to}`, t = now();
+  const recent = (app.relay.get(key) || []).filter((x) => x > t - 3600e3);
+  if (recent.length >= RELAY_LIMIT) return false;
+  recent.push(t); app.relay.set(key, recent);
+  return true;
+}
+
+/** the claude session running outside MeoPaw that answers to this name (or session id) */
+export function terminalByName(app, name) {
+  const n = String(name).toLowerCase();
+  return app.local.live().find((x) => !x.own && (x.name.toLowerCase() === n || x.sessionId.toLowerCase().startsWith(n)));
+}
+
+export async function sendToRoom(app, from, to, body) {
+  if (to === from.name) throw new Error('Không thể nhắn cho chính mình.');
+  if (!relayAllowed(app, from.name, to)) throw new Error(`Đã gửi quá nhiều tin từ @${from.name} tới ${to} trong một giờ. Chờ người dùng xem lại.`);
+  const target = app.store.agent(to);
+  if (target) {
+    const wasAsleep = !app.sessions.isAwake(to); // sending wakes it, so look first
+    app.store.post(to, { role: 'peer', who: from.name, text: body });
+    app.store.post(from.name, { role: 'peer', dir: 'out', who: to, text: body });
+    app.runner.send(to, `[Tin từ @${from.name}] ${body}\n\n(Muốn trả lời, gọi mcp__meopaw__send_to_room với room "${from.name}".)`, { from: from.name });
+    return `Đã gửi tới @${to}${wasAsleep ? ' (đang ngủ, đã được đánh thức)' : ''}. Gọi read_room để xem phản hồi.`;
+  }
+  const ext = terminalByName(app, to);
+  if (!ext) throw new Error(`Không có phòng "${to}". Gọi list_rooms để xem tên đúng.`);
+  await app.bridge.send(ext, `[Tin từ agent @${from.name} của MeoPaw] ${body}`);
+  app.store.post(from.name, { role: 'peer', dir: 'out', who: ext.name, text: body });
+  return `Đã gửi tới phiên ${ext.name}. Phản hồi hiện trong phòng của phiên đó; gọi read_room để đọc.`;
+}
+
+export async function readRoom(app, name, limit) {
+  const a = app.store.agent(name);
+  if (a) {
+    const rows = app.store.messages(name).filter((m) => ['user', 'agent', 'peer'].includes(m.role) && m.text).slice(-limit);
+    return rows.map((m) => `${m.role === 'agent' ? '@' + name : m.who || m.role}: ${clip(m.text, 600)}`).join('\n') || '(chưa có tin nào)';
+  }
+  const ext = terminalByName(app, name);
+  if (!ext) throw new Error(`Không có phòng "${name}".`);
+  const rows = (await app.local.transcript(ext.sessionId, { limit })).slice(-limit);
+  return rows.map((m) => `${m.role === 'assistant' ? ext.name : m.who || m.role}: ${clip(m.text, 600)}`).join('\n') || '(chưa có tin nào)';
+}
+
 function buildMcp({ sdk, z, app, agent, room, roots, cwd }) {
   const { createSdkMcpServer, tool } = sdk;
   const text = (t) => ({ content: [{ type: 'text', text: t }] });
@@ -49,6 +103,18 @@ function buildMcp({ sdk, z, app, agent, room, roots, cwd }) {
         return text('Đã gửi vào phòng nhóm.');
       }),
       tool('list_agents', 'Liệt kê các agent hiện có cùng vai trò và trạng thái.', {}, async () => text(JSON.stringify(app.store.state.agents.map((a) => ({ name: a.name, role: a.role, status: app.runner.status(a.name) }))))),
+      tool('list_rooms', 'Liệt kê mọi phòng chat bạn có thể nhắn tới: agent của MeoPaw và các phiên claude đang chạy ở terminal.', {}, async () => text(JSON.stringify(roomList(app, agent.name)))),
+      tool('send_to_room', 'Gửi một tin nhắn tới phòng khác: một agent của MeoPaw (nó sẽ dậy nếu đang ngủ) hoặc một phiên claude đang chạy ở terminal. Bên nhận trả lời bằng cách gọi lại công cụ này. Dùng read_room để đọc phản hồi.', {
+        room: z.string().min(1).max(60).describe('Tên phòng, lấy từ list_rooms'),
+        text: z.string().min(1).max(4000)
+      }, async ({ room: to, text: t }) => {
+        try { return text(await sendToRoom(app, agent, to, t)); } catch (e) { return { ...text(String(e.message)), isError: true }; }
+      }),
+      tool('read_room', 'Đọc các tin gần đây của một phòng (agent hoặc phiên claude đang chạy), ví dụ để xem phản hồi sau khi gửi.', {
+        room: z.string().min(1).max(60), limit: z.number().int().min(1).max(30).optional()
+      }, async ({ room: from, limit }) => {
+        try { return text(await readRoom(app, from, limit || 10)); } catch (e) { return { ...text(String(e.message)), isError: true }; }
+      }),
       tool('create_task', 'Tạo một task giao cho agent khác (hoặc chính mình). Có thể phụ thuộc task khác.', {
         title: z.string().min(1).max(120),
         prompt: z.string().min(1).max(8000),
@@ -79,7 +145,13 @@ function buildMcp({ sdk, z, app, agent, room, roots, cwd }) {
   });
 }
 
-export async function runTurn({ runner, store, agent, prompt, room, abort, opts, ctx }) {
+
+/**
+ * A long-lived session for one agent. The claude process stays open while the agent is awake and has a
+ * name equal to the agent's, so other claude sessions on this machine can find and message it. Closing
+ * the session puts the agent to sleep; opening it again resumes the same conversation.
+ */
+export async function openSession({ runner, store, agent, room, opts, onForeign = () => {}, onEnd = () => {} }) {
   const sdk = await import('@anthropic-ai/claude-agent-sdk');
   const { z } = await import('zod');
   const app = opts.app;
@@ -87,13 +159,15 @@ export async function runTurn({ runner, store, agent, prompt, room, abort, opts,
   const roots = rootsFor(store, agent);
   const plugin = new Skills(store).materialize(agent);
   const extraDirs = roots.map((r) => r.path).filter((p) => p !== cwd);
+  const life = new AbortController();
+  const abort = life;
 
   const append = [
     agent.system,
     `Thư mục outputs của bạn: ${store.outputsDir(agent.name)}. Lưu mọi sản phẩm (báo cáo, tệp) vào đó để người dùng xem trong giao diện.`,
     `Thư mục tệp người dùng tải lên: ${store.uploadsDir(agent.name)}.`,
     'Muốn cho người dùng xem một tệp (ở bất kỳ thư mục nào bạn được cấp), gọi mcp__meopaw__show_file với đường dẫn của tệp. Đừng mở ứng dụng ngoài như xdg-open hay code: MeoPaw đã có trình xem Markdown, HTML, PDF và ảnh.',
-    'Bạn là một agent trong MeoPaw. Dùng công cụ mcp__meopaw__* để báo cáo vào phòng nhóm hoặc giao việc cho agent khác khi cần.'
+    'Bạn là một agent trong MeoPaw. Dùng công cụ mcp__meopaw__* để báo cáo vào phòng nhóm hoặc giao việc cho agent khác khi cần. Phòng chat của agent và của phiên claude ở terminal đều là phòng như nhau: list_rooms để xem, send_to_room để nhắn, read_room để đọc phản hồi.'
   ].filter(Boolean).join('\n\n');
 
   const options = {
@@ -105,9 +179,18 @@ export async function runTurn({ runner, store, agent, prompt, room, abort, opts,
     skills: plugin.names,
     permissionMode: agent.perm || 'default',
     includePartialMessages: true,
-    abortController: abort,
+    abortController: life,
+    extraArgs: { name: agent.name },
+    // An agent runs unattended inside MeoPaw, so there is no terminal dialog to approve a held message. Messages from
+    // other sessions of this user are accepted; the agent's own tool calls still go through the approval cards.
+    settings: { crossSessionInbound: 'accept' },
     mcpServers: { meopaw: buildMcp({ sdk, z, app, agent, room, roots, cwd }) },
     canUseTool: async (tool, input, o) => {
+      if (tool === 'mcp__meopaw__send_to_room' && !app.store.agent(String(input?.room || '')) && !agent.relay) {
+        // a message into a claude session in a terminal is the user's call, unless they allowed it for this agent
+        const ok = await runner.ask(agent.name, room, 'send_to_room', `→ ${input?.room}: ${clip(String(input?.text || ''), 160)}`, o?.signal || abort.signal);
+        return ok ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'Người dùng đã từ chối gửi tin này.' };
+      }
       if (tool.startsWith('mcp__meopaw__')) return { behavior: 'allow', updatedInput: input };
       const why = checkPath(roots, cwd, tool, input || {});
       if (why) return { behavior: 'deny', message: why };
@@ -118,64 +201,154 @@ export async function runTurn({ runner, store, agent, prompt, room, abort, opts,
   };
   if (agent.model && agent.model !== 'default') options.model = agent.model;
   if (agent.sessionId) options.resume = agent.sessionId;
-  if (opts.maxTurns) options.maxTurns = opts.maxTurns;
 
-  const streamed = new Map();   // api message id -> [store msg ids]
-  const seen = new Map();       // api message id -> text blocks processed
-  const toolMsgs = new Map();   // tool_use id -> store msg id
-  let sessionId, lastText = '', error;
 
-  const q = sdk.query({ prompt, options });
-  for await (const m of q) {
+  const inbox = [];
+  let wakeInput, closed = false;
+  async function* input() {
+    while (!closed) {
+      if (inbox.length) yield inbox.shift();
+      else await new Promise((r) => { wakeInput = r; });
+    }
+  }
+  const q = sdk.query({ prompt: input(), options });
+
+  const fresh = () => ({ streamed: new Map(), seen: new Map(), toolMsgs: new Map(), lastText: '', calls: 0, limit: false });
+  let ts = fresh();            // state of the turn being read
+  let cur = null;              // the turn MeoPaw started: { resolve }
+  let foreign = null;          // a turn another session started by messaging this one: { ph }
+  let sessionId = agent.sessionId, dead = '', pid = 0;
+  const idleWaiters = [];
+
+  const text = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.filter((b) => b?.type === 'text').map((b) => b.text).join('\n') : '');
+
+  /** The message a peer sent is not in the event stream, only in the saved conversation: read it from there. */
+  async function readInbound(ph) {
+    for (const wait of [150, 500, 1200, 2500]) {
+      await new Promise((r) => setTimeout(r, wait));
+      if (!sessionId || !sdk.getSessionMessages) continue;
+      try {
+        const msgs = await sdk.getSessionMessages(sessionId, { limit: 12 });
+        const last = [...msgs].reverse().find((m) => m.type === 'user' && text(m.message?.content).trim());
+        if (last) {
+          const { who, body } = parseInbound(text(last.message.content));
+          store.patch(room, ph, { text: clip(body, 4000), who, pending: false }, { commit: true });
+          return;
+        }
+      } catch { /* the file may not be flushed yet */ }
+    }
+    store.patch(room, ph, { text: 'Tin từ một phiên khác (không đọc được nội dung).', pending: false }, { commit: true });
+  }
+
+  function startForeign() {
+    const ph = store.post(room, { role: 'peer', text: 'Đang nhận tin từ một phiên khác…', pending: true }, { commit: false }).id;
+    foreign = { ph };
+    onForeign(true);
+    readInbound(ph);
+  }
+
+  function endTurn(m) {
+    const failed = m.is_error || (m.subtype && m.subtype !== 'success');
+    const error = ts.limit ? `Vượt giới hạn ${opts.maxTurns} lượt gọi công cụ` : failed ? ((m.errors && m.errors.join('; ')) || m.result || m.subtype) : undefined;
+    const out = ts.lastText || (!failed && m.result) || '';
+    if (cur) { const c = cur; cur = null; c.resolve({ text: out, error, sessionId }); }
+    else if (foreign) {
+      if (error) store.post(room, { role: 'sys', text: `Lỗi: ${clip(String(error), 400)}`, error: true });
+      foreign = null; onForeign(false);
+      for (const w of idleWaiters.splice(0)) w();
+    }
+    ts = fresh();
+  }
+
+  function handle(m) {
     if (m.session_id && !sessionId) sessionId = m.session_id;
     const sub = !!m.parent_tool_use_id;
+    if (!cur && !foreign && !sub && ['stream_event', 'assistant', 'user'].includes(m.type)) startForeign();
 
     if (m.type === 'stream_event' && !sub) {
       const e = m.event;
       const key = m.api_message_id || m.uuid;
       if (e.type === 'content_block_start' && e.content_block?.type === 'text') {
         const msg = store.post(room, { role: 'agent', text: '' }, { commit: false });
-        if (!streamed.has(key)) streamed.set(key, []);
-        streamed.get(key).push(msg.id);
+        if (!ts.streamed.has(key)) ts.streamed.set(key, []);
+        ts.streamed.get(key).push(msg.id);
       } else if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta') {
-        const ids = streamed.get(key);
+        const ids = ts.streamed.get(key);
         const id = ids?.[ids.length - 1];
-        const cur = id && store.messages(room).find((x) => x.id === id);
-        if (cur) store.patch(room, id, { text: cur.text + e.delta.text }, { commit: false });
+        const c = id && store.messages(room).find((x) => x.id === id);
+        if (c) store.patch(room, id, { text: c.text + e.delta.text }, { commit: false });
       }
-      continue;
+      return;
     }
-
     if (m.type === 'assistant') {
       const key = m.message?.id;
       for (const b of m.message?.content || []) {
         if (b.type === 'text') {
-          const n = seen.get(key) || 0;
-          seen.set(key, n + 1);
-          const id = !sub && streamed.get(key)?.[n];
+          const n = ts.seen.get(key) || 0;
+          ts.seen.set(key, n + 1);
+          const id = !sub && ts.streamed.get(key)?.[n];
           if (id) store.patch(room, id, { text: b.text }, { commit: true });
           else if (b.text.trim()) store.post(room, { role: 'agent', text: b.text, sub });
-          if (!sub) lastText = b.text;
+          if (!sub) ts.lastText = b.text;
         } else if (b.type === 'thinking' && b.thinking?.trim()) {
           store.post(room, { role: 'think', text: clip(b.thinking.trim().replace(/\s+/g, ' '), 240) });
         } else if (b.type === 'tool_use') {
+          // the per-request cap of --max-turns, kept per turn because the session itself lives on
+          if (!sub && cur && opts.maxTurns && ++ts.calls > opts.maxTurns && !ts.limit) { ts.limit = true; q.interrupt().catch(() => {}); }
           const msg = store.post(room, { role: 'tool', sub, tool: { name: b.name.replace(/^mcp__meopaw__/, 'meopaw:'), arg: summarize(b.name, b.input), state: 'run', result: '' } }, { commit: false });
-          toolMsgs.set(b.id, msg.id);
+          ts.toolMsgs.set(b.id, msg.id);
         }
       }
     } else if (m.type === 'user' && Array.isArray(m.message?.content)) {
       for (const b of m.message.content) {
         if (b.type !== 'tool_result') continue;
-        const id = toolMsgs.get(b.tool_use_id);
+        const id = ts.toolMsgs.get(b.tool_use_id);
         if (!id) continue;
-        const cur = store.messages(room).find((x) => x.id === id);
-        const out = typeof b.content === 'string' ? b.content : (b.content || []).map((c) => c.text || '').join('\n');
-        store.patch(room, id, { tool: { ...cur.tool, state: b.is_error ? 'denied' : 'done', result: clip(out, 4000) } }, { commit: true });
+        const c = store.messages(room).find((x) => x.id === id);
+        const out = typeof b.content === 'string' ? b.content : (b.content || []).map((x) => x.text || '').join('\n');
+        store.patch(room, id, { tool: { ...c.tool, state: b.is_error ? 'denied' : 'done', result: clip(out, 4000) } }, { commit: true });
       }
-    } else if (m.type === 'result') {
-      if (m.is_error || m.subtype !== 'success') error = (m.errors && m.errors.join('; ')) || m.result || m.subtype;
-      else if (m.result && !lastText) lastText = m.result;
-    }
+    } else if (m.type === 'result') endTurn(m);
   }
-  return { text: lastText, error, sessionId };
+
+  const pump = (async () => {
+    try { for await (const m of q) handle(m); dead = dead || 'Phiên đã kết thúc'; }
+    catch (e) { dead = dead || (e?.name === 'AbortError' ? 'Đã đóng' : String(e?.message || e)); }
+    finally {
+      closed = true; wakeInput?.();
+      if (cur) { const c = cur; cur = null; c.resolve({ text: '', error: dead, sessionId }); }
+      if (foreign) { foreign = null; onForeign(false); }
+      for (const w of idleWaiters.splice(0)) w();
+      onEnd(dead);
+    }
+  })();
+
+  try { pid = (await q.initializationResult())?.pid || 0; } catch (e) { closed = true; life.abort(); throw e; }
+
+  return {
+    get pid() { return pid; },
+    get sessionId() { return sessionId; },
+    get alive() { return !closed && !dead; },
+    get busy() { return !!cur || !!foreign; },
+    interrupt() { return q.interrupt().catch(() => {}); },
+    /** run one prompt as a turn; resolves with { text, error, sessionId } */
+    async run({ prompt, abort: turnAbort }) {
+      while (foreign) await new Promise((r) => idleWaiters.push(r));
+      if (dead || closed) return { text: '', error: dead || 'Phiên đã đóng', sessionId };
+      return new Promise((resolve) => {
+        const stop = () => { q.interrupt().catch(() => {}); };
+        turnAbort?.signal.addEventListener('abort', stop, { once: true });
+        cur = { resolve: (r) => { turnAbort?.signal.removeEventListener('abort', stop); resolve(r); } };
+        if (turnAbort?.signal.aborted) return stop();
+        inbox.push({ type: 'user', message: { role: 'user', content: prompt }, parent_tool_use_id: null, session_id: '' });
+        wakeInput?.();
+      });
+    },
+    async close() {
+      closed = true; wakeInput?.();
+      try { q.close(); } catch { /* already gone */ }
+      life.abort();
+      await pump.catch(() => {});
+    }
+  };
 }

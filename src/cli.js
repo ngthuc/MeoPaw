@@ -25,6 +25,7 @@ Tùy chọn:
   --data <thư mục>     Nơi lưu dữ liệu (mặc định: ~/.meopaw, hoặc biến MEOPAW_HOME)
   --concurrency <số>   Số task chạy đồng thời tối đa (mặc định 2)
   --max-turns <số>     Giới hạn số lượt gọi công cụ cho mỗi yêu cầu
+  --idle-sleep <phút>  Tự cho agent đi ngủ sau chừng ấy phút không có việc (mặc định: tắt)
   --user-settings      Nạp thêm cài đặt, skill và hook cá nhân trong ~/.claude
   --claude-dir <thư mục>  Thư mục cấu hình Claude Code để đọc phiên và task (mặc định ~/.claude hoặc CLAUDE_CONFIG_DIR)
   --sync-hooks         Mỗi lần khởi động, chuyển hook MeoPaw đã cài sang đúng cổng đang chạy (chỉ sửa nơi đã có hook)
@@ -53,6 +54,7 @@ export function parseArgs(argv) {
     else if (a === '--data') o.dataDir = path.resolve(expandHome(need(i++, a)));
     else if (a === '--concurrency') o.concurrency = num(need(i++, a), a, 1);
     else if (a === '--max-turns') o.maxTurns = num(need(i++, a), a, 1);
+    else if (a === '--idle-sleep') o.idleSleepMin = num(need(i++, a), a, 1);
     else if (a === '--no-open') o.open = false;
     else if (a === '--mock') o.mock = true;
     else if (a === '--user-settings') o.userSettings = true;

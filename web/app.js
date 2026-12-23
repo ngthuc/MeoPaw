@@ -17,6 +17,10 @@ const fmtT = (t) => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', m
 const fmtS = (b) => (b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(1)} MB`);
 const agent = (n) => S.agents.find((a) => a.name === n);
 const isGroup = () => ui.room === 'group';
+/* a claude session running outside MeoPaw is a room like any agent: its id is "ext:<session id>" */
+const isExt = () => String(ui.room).startsWith('ext:');
+const extId = () => ui.room.slice(4);
+const extLive = () => (typeof L === 'undefined' ? null : L.live.find((x) => x.sessionId === extId())) || null;
 const clip = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
 const fileUrl = (owner, kind, name) => `/api/file/${encodeURIComponent(owner)}/${kind}/${encodeURIComponent(name)}`;
 
@@ -106,7 +110,7 @@ function connect() {
   const ws = new WebSocket(`ws://${location.host}/ws`);
   ws.onopen = async () => {
     $('#conn').textContent = '';
-    try { await loadState(); msgs.clear(); await loadRoom(ui.room); renderLog.force = true; draw(); } catch (e) { toast(e.message); }
+    try { await loadState(); msgs.clear(); if (!isExt()) await loadRoom(ui.room); renderLog.force = true; draw(); } catch (e) { toast(e.message); }
   };
   ws.onmessage = (ev) => onEvent(JSON.parse(ev.data));
   ws.onclose = () => { $('#conn').textContent = 'mất kết nối…'; setTimeout(connect, 1500); };
@@ -117,9 +121,9 @@ function onEvent(e) {
   if (e.t === 'msg') { const l = msgs.get(e.room); if (l && !l.some((x) => x.id === e.msg.id)) l.push(e.msg); }
   else if (e.t === 'msg_patch') { const m = msgs.get(e.room)?.find((x) => x.id === e.id); if (m) Object.assign(m, e.patch); }
   else if (e.t === 'room_cleared') msgs.set(e.room, []);
-  else if (e.t === 'status') { const a = agent(e.agent); if (a) { a.status = e.status; a.queued = e.queued; } }
+  else if (e.t === 'status') { const a = agent(e.agent); if (a) { a.status = e.status; a.queued = e.queued; if (e.awake !== undefined) a.awake = e.awake; } }
   else if (e.t === 'pending') { const a = agent(e.agent); if (a) a.pending = e.count; }
-  else if (e.t === 'agents') { S.agents = e.agents; if (ui.room !== 'group' && !agent(ui.room)) ui.room = 'group'; }
+  else if (e.t === 'agents') { S.agents = e.agents; if (ui.room !== 'group' && !isExt() && !agent(ui.room)) ui.room = 'group'; }
   else if (e.t === 'skills') S.skills = e.skills;
   else if (e.t === 'tasks') S.tasks = e.tasks;
   else if (e.t === 'files') { if (e.room === ui.room || ui.room === 'group') loadFiles(ui.room); return; }
@@ -142,21 +146,17 @@ function renderAll() {
   else if (ui.view === 'local' && typeof renderLocal === 'function') renderLocal();
 }
 
+const liveExt = () => (typeof L === 'undefined' ? [] : L.live.filter((x) => !x.own));
 function renderRooms() {
-  const last = [...(msgs.get('group') || [])].reverse().find((m) => m.role !== 'sys');
   let h = `<div class="sec">Phòng nhóm</div>
-  <button class="room ${ui.view === 'chat' && isGroup() ? 'sel' : ''}" data-act="open" data-a="group" title="tổng-hợp-báo-cáo">${av('#', 34, true)}<span class="t"><span class="n">tổng-hợp-báo-cáo</span><span class="p">${esc(last ? (last.who ? last.who + ': ' : '') + last.text : 'Phòng tổng hợp')}</span></span></button>
-  <div class="sec"><span>Agent · ${S.agents.length}</span></div>`;
+  <button class="room ${ui.view === 'chat' && isGroup() ? 'sel' : ''}" data-act="open" data-a="group" title="tổng-hợp-báo-cáo">${av('#', 34, true)}<span class="t"><span class="n">tổng-hợp-báo-cáo</span></span></button>
+  <div class="sec"><span>Phòng chat · ${S.agents.length + liveExt().length}</span></div>`;
   for (const a of S.agents) {
-    h += `<button class="room ${ui.view === 'chat' && ui.room === a.name ? 'sel' : ''}" data-act="open" data-a="${esc(a.name)}" title="@${esc(a.name)}">${av(a.name, 34)}<span class="t"><span class="n">@${esc(a.name)}<span class="dot ${a.status === 'working' ? 'work' : 'idle'}" title="${a.status === 'working' ? 'Đang chạy' : 'Sẵn sàng'}"></span>${a.pending ? '<span class="chip warn" title="Có thao tác đang chờ bạn cho phép">chờ duyệt</span>' : ''}</span><span class="p">${esc(a.role)}</span></span></button>`;
+    const st = a.status === 'working' ? ['work', 'Đang chạy'] : a.awake === false ? ['zz', 'Đang ngủ'] : ['idle', 'Thức, sẵn sàng'];
+    h += `<button class="room ${ui.view === 'chat' && ui.room === a.name ? 'sel' : ''} ${a.awake === false ? 'zz' : ''}" data-act="open" data-a="${esc(a.name)}" title="@${esc(a.name)}">${av(a.name, 34)}<span class="t"><span class="n">@${esc(a.name)}<span class="dot ${st[0]}" title="${st[1]}"></span>${a.pending ? '<span class="chip warn" title="Có thao tác đang chờ bạn cho phép">chờ duyệt</span>' : ''}</span><span class="p">${a.awake === false ? 'đang ngủ · ' : ''}${esc(a.role)}</span></span></button>`;
   }
-  const live = typeof L === 'undefined' ? [] : L.live.filter((x) => !x.own);
-  if (live.length) {
-    h += `<div class="sec"><span>Phiên trên máy · ${live.length}</span></div>`;
-    for (const x of live) {
-      const sel = ui.view === 'local' && L.sel === 'live:' + x.sessionId;
-      h += `<button class="room ${sel ? 'sel' : ''}" data-act="openLive" data-a="${esc(x.sessionId)}" title="${esc(x.name)}">${av(x.name, 34)}<span class="t"><span class="n">${esc(x.name)}<span class="dot ${x.status === 'busy' ? 'work' : 'idle'}" title="${x.status === 'busy' ? 'Đang làm' : 'Rảnh'}"></span></span><span class="p">${esc(x.cwd.split('/').filter(Boolean).slice(-2).join('/') || x.cwd)}</span></span></button>`;
-    }
+  for (const x of liveExt()) {
+    h += `<button class="room ${ui.view === 'chat' && ui.room === 'ext:' + x.sessionId ? 'sel' : ''}" data-act="open" data-a="ext:${esc(x.sessionId)}" title="${esc(x.name)} · phiên claude ở terminal">${av(x.name, 34)}<span class="t"><span class="n">${esc(x.name)}<span class="dot ${x.status === 'busy' ? 'work' : 'idle'}" title="${x.status === 'busy' ? 'Đang làm' : 'Rảnh'}"></span><span class="chip mono" title="Phiên claude đang chạy ở terminal">terminal</span></span><span class="p">${esc(x.cwd.split('/').filter(Boolean).slice(-2).join('/') || x.cwd)}</span></span></button>`;
   }
   $('#rooms').innerHTML = h;
 }
@@ -168,10 +168,16 @@ function renderHead() {
     $('#head').innerHTML = `${mob}${av('#', 36, true)}<div class="ti"><h2>tổng-hợp-báo-cáo</h2><div class="sub">${S.agents.length} agent · dùng @tên để giao việc (tạo task), /report để tổng hợp</div></div>
     <div class="stack" aria-hidden="true">${S.agents.slice(0, 5).map((a) => av(a.name, 26)).join('')}</div>
     <div class="acts"><button class="btn pri" data-act="report">Tổng hợp báo cáo</button>${pbtn}</div>`;
+  } else if (isExt()) {
+    const x = extLive();
+    if (!x) { $('#head').innerHTML = `${mob}<div class="ti"><h2>Phiên không còn chạy</h2><div class="sub">Phiên claude này đã thoát. Xem lại nội dung ở “Claude Code trên máy”, mục Phiên đã dừng.</div></div>`; return; }
+    $('#head').innerHTML = `${mob}${av(x.name, 36)}<div class="ti"><h2>${esc(x.name)} <span class="chip ${x.status === 'busy' ? 'warn' : 'good'}">${x.status === 'busy' ? 'Đang làm' : 'Rảnh'}</span><span class="chip mono">terminal</span></h2><div class="sub">phiên claude · ${esc(x.cwd)} · pid ${x.pid}</div></div>
+    <div class="acts">${pbtn}</div>`;
   } else {
     const a = agent(ui.room);
-    $('#head').innerHTML = `${mob}${av(a.name, 36)}<div class="ti"><h2>@${esc(a.name)} <span class="chip ${a.status === 'working' ? 'warn' : 'good'}">${a.status === 'working' ? 'Đang chạy' : 'Sẵn sàng'}${a.queued ? ` · ${a.queued} chờ` : ''}</span><span class="chip mono">${esc(a.model)}</span></h2><div class="sub">${esc(a.role)} · cwd ${esc(a.cwd)}</div></div>
-    <div class="acts"><button class="btn" data-act="pickSkill">Nạp skill</button>${pbtn}</div>`;
+    const state = a.status === 'working' ? ['warn', 'Đang chạy'] : a.awake === false ? ['', 'Đang ngủ'] : ['good', 'Thức'];
+    $('#head').innerHTML = `${mob}${av(a.name, 36)}<div class="ti"><h2>@${esc(a.name)} <span class="chip ${state[0]}">${state[1]}${a.queued ? ` · ${a.queued} chờ` : ''}</span><span class="chip mono">${esc(a.model)}</span></h2><div class="sub">${esc(a.role)} · cwd ${esc(a.cwd)}${a.live ? ` · claude ở terminal nhắn tới tên “${esc(a.name)}” là gặp` : ''}</div></div>
+    <div class="acts"><button class="btn" data-act="${a.awake === false ? 'wakeAgent' : 'sleepAgent'}" title="${a.awake === false ? 'Mở lại phiên claude của agent' : 'Đóng phiên claude của agent. Giữ nguyên cấu hình, lịch sử, task và tệp'}">${a.awake === false ? 'Đánh thức' : 'Cho ngủ'}</button><button class="btn" data-act="pickSkill">Nạp skill</button>${pbtn}</div>`;
   }
 }
 
@@ -193,11 +199,22 @@ function reportHTML(m) {
   return h + '</div>';
 }
 
+/* a message that came from, or went to, another room (an agent or a claude session in a terminal) */
+function peerHTML(m) {
+  const out = m.dir === 'out';
+  return `<div class="ln peer ${out ? 'out' : ''}"><span class="pw">${out ? '→ gửi tới ' + esc(m.who || '') : '← từ ' + esc(m.who || 'phiên khác')}</span>${m.pending ? '<span class="spin"></span>' : ''}${m.text ? md(m.text) : ''}</div>`;
+}
+
 function renderLog() {
   const el = $('#log');
   const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
   const term = !isGroup();
   el.classList.toggle('term', term);
+  if (isExt()) {
+    el.innerHTML = extLogHTML();
+    if (near || renderLog.force) { el.scrollTop = el.scrollHeight; renderLog.force = false; }
+    return;
+  }
   const list = msgs.get(ui.room) || [];
   let h = '';
   for (const m of list) {
@@ -206,6 +223,7 @@ function renderLog() {
     if (m.role === 'file') { h += fileCardHTML(m, ui.room); continue; }
     if (term) {
       if (m.role === 'user') h += `<div class="ln u"><span class="pr">❯</span>${linkify(esc(m.text))}${m.from ? `<span class="from">${m.from === 'group' ? 'từ #tổng-hợp' : 'task ' + esc(m.taskId || '')}</span>` : ''}</div>`;
+      else if (m.role === 'peer') h += peerHTML(m);
       else if (m.role === 'think') h += `<div class="ln th">✻ ${esc(m.text)}</div>`;
       else if (m.role === 'tool') h += toolHTML(m);
       else if (m.role === 'agent') h += m.text ? `<div class="ln ag">${md(m.text)}</div>` : '';
@@ -223,6 +241,18 @@ function renderLog() {
 const CMD_A = [['/help', 'Danh sách lệnh'], ['/skills', 'Skill đã nạp'], ['/files', 'Tệp và artifacts'], ['/dirs', 'Thư mục được truy cập'], ['/clear', 'Xóa hội thoại, bắt đầu phiên mới']];
 const CMD_G = [['/report', 'Tổng hợp tình hình các agent'], ['/help', 'Danh sách lệnh']];
 function renderComp() {
+  if (isExt()) {
+    const x = extLive();
+    $('#comp').classList.add('term-in'); $('#pr').textContent = '❯';
+    $('#in').placeholder = x ? `Nhắn tới ${x.name} · qua cầu nối, phiên trả lời khi rảnh` : 'Phiên này không còn chạy';
+    $('#in').disabled = !x || !x.canMessage;
+    $('#stop').style.display = 'none';
+    $('#chips').innerHTML = '';
+    $('#metaL').textContent = 'Mỗi tin tính vào hạn mức như một lượt hỏi';
+    $('#metaR').textContent = x && !x.canMessage ? 'Phiên này không nhận được tin nhắn' : 'Enter để gửi · Shift+Enter xuống dòng';
+    return;
+  }
+  $('#in').disabled = false;
   const g = isGroup(), a = g ? null : agent(ui.room);
   $('#comp').classList.toggle('term-in', !g);
   $('#pr').textContent = g ? '#' : '❯';
@@ -240,6 +270,7 @@ function filesList(room, kind) {
   return (files.get(room) || { uploads: [], outputs: [] })[kind];
 }
 function renderPanel() {
+  if (isExt()) return renderExtPanel();
   const g = isGroup(), a = g ? null : agent(ui.room);
   const f = files.get(ui.room) || { uploads: [], outputs: [] };
   const tabs = g ? [['files', 'Tệp', f.uploads.length], ['arts', 'Artifacts', f.outputs.length], ['mem', 'Agent', S.agents.length]]
@@ -267,8 +298,9 @@ function renderPanel() {
     <label class="f">Quyền<select id="cfgPerm">${S.perms.map((k) => `<option value="${k}" ${k === a.perm ? 'selected' : ''}>${k} · ${PERM_LABEL[k]}</option>`).join('')}</select></label>
     <label class="f">Thư mục làm việc (cwd)<input type="text" id="cfgCwd" value="${esc(a.cwd)}"></label>
     <label class="f">System prompt<textarea id="cfgSys" rows="5">${esc(a.system)}</textarea></label>
+    <label class="chk" title="Mặc định MeoPaw hỏi bạn trước khi agent này nhắn vào một phiên claude ở terminal"><input type="checkbox" id="cfgRelay" ${a.relay ? 'checked' : ''}> Cho agent nhắn tới phiên claude ở terminal mà không hỏi</label>
     <div class="bt" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="saveCfg">Lưu</button><button class="btn danger" data-act="delAgent" id="delAgent">Xóa agent</button></div>
-    <p class="hint">Phiên Claude: ${a.hasSession ? 'đang nối tiếp ngữ cảnh. /clear để bắt đầu phiên mới.' : 'chưa có, sẽ tạo ở yêu cầu đầu tiên.'}</p>`;
+    <p class="hint">${a.awake === false ? 'Agent đang ngủ: không có tiến trình claude nào chạy, và phiên claude ở terminal chưa tìm thấy được. Nhắn tin hoặc bấm Đánh thức để mở lại.' : a.live ? `Agent đang thức, phiên claude chạy với tên “${esc(a.name)}”${a.pid ? ` (pid ${a.pid})` : ''}. Từ terminal, nhờ claude nhắn tới tên này.` : 'Agent đã được đặt thức nhưng chưa mở được phiên.'}<br>Hội thoại: ${a.hasSession ? 'đang nối tiếp ngữ cảnh. /clear để bắt đầu phiên mới.' : 'chưa có, sẽ tạo ở yêu cầu đầu tiên.'}</p>`;
   } else if (tab === 'mem') {
     h += S.agents.map((x) => `<div class="item"><div class="r"><span style="display:flex;gap:8px;align-items:center">${av(x.name, 24)}<span><span class="nm">@${esc(x.name)}</span><br><span class="mt">${esc(x.role)}</span></span></span><button class="btn sm" data-act="open" data-a="${esc(x.name)}">Mở</button></div></div>`).join('') || '<div class="empty">Chưa có agent</div>';
   }
@@ -504,11 +536,13 @@ function setView(v) {
 async function openRoom(room) {
   ui.room = room; ui.view = 'chat'; $('#app').dataset.side = ''; $('#app').dataset.panel = '';
   renderPanel.sig = '';
-  if (!msgs.has(room)) await act(() => loadRoom(room)); else await act(() => loadFiles(room));
+  if (isExt()) await act(() => loadExt(extId()));
+  else if (!msgs.has(room)) await act(() => loadRoom(room)); else await act(() => loadFiles(room));
   renderLog.force = true; renderAll(); $('#in').focus();
 }
 
 async function upload(list) {
+  if (isExt()) return toast('Phiên claude ở terminal không nhận tệp tải lên. Hãy nhắn đường dẫn tệp cho phiên.');
   for (const f of list) {
     const r = await fetch(`/api/upload/${ui.room}?name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f });
     if (!r.ok) toast((await r.json().catch(() => ({}))).error || `Không tải lên được ${f.name}`);
@@ -523,6 +557,8 @@ const acts = {
   theme: (a) => setTheme(a),
   colSide: () => setPref('side', !Prefs.side),
   colPanel: () => setPref('panel', !Prefs.panel),
+  sleepAgent: () => act(() => api('POST', `/api/agents/${ui.room}/sleep`)),
+  wakeAgent: () => act(async () => { await api('POST', `/api/agents/${ui.room}/wake`); toast('Đã đánh thức'); }),
   colList: () => setPref('list', !Prefs.list),
   colSk: () => setPref('sk', !Prefs.sk),
   toggleSide: () => { const e = $('#app'); e.dataset.side = e.dataset.side === 'open' ? '' : 'open'; },
@@ -545,7 +581,7 @@ const acts = {
   pickSkill: () => skillPicker(),
   loadSkill: async (a) => { const x = agent(ui.room); await act(() => api('PATCH', `/api/agents/${x.name}`, { skills: [...x.skills, a] })); closeModal(); },
   unload: (a) => { const x = agent(ui.room); act(() => api('PATCH', `/api/agents/${x.name}`, { skills: x.skills.filter((n) => n !== a) })); },
-  saveCfg: async () => { const x = agent(ui.room); const r = await act(() => api('PATCH', `/api/agents/${x.name}`, { model: $('#cfgModel').value, perm: $('#cfgPerm').value, cwd: $('#cfgCwd').value.trim(), system: $('#cfgSys').value })); if (r) { renderPanel.sig = ''; toast('Đã lưu cấu hình'); } },
+  saveCfg: async () => { const x = agent(ui.room); const r = await act(() => api('PATCH', `/api/agents/${x.name}`, { model: $('#cfgModel').value, perm: $('#cfgPerm').value, cwd: $('#cfgCwd').value.trim(), system: $('#cfgSys').value, relay: $('#cfgRelay').checked })); if (r) { renderPanel.sig = ''; toast('Đã lưu cấu hình'); } },
   delAgent: (a, el) => {
     if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'Bấm lần nữa để xóa'; setTimeout(() => { el.dataset.sure = ''; el.textContent = 'Xóa agent'; }, 3000); return; }
     const n = ui.room; act(async () => { await api('DELETE', `/api/agents/${n}`); msgs.delete(n); openRoom('group'); toast(`Đã xóa @${n}`); });
@@ -603,7 +639,7 @@ $('#in').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftK
 async function send() {
   const el = $('#in'), text = el.value.trim(); if (!text) return;
   el.value = ''; autosize(); hideCmds(); renderLog.force = true;
-  const r = await act(() => api('POST', `/api/rooms/${ui.room}/send`, { text }));
+  const r = await act(() => (isExt() ? api('POST', `/api/local/sessions/${extId()}/send`, { text }) : api('POST', `/api/rooms/${ui.room}/send`, { text })));
   if (!r) { el.value = text; autosize(); }
 }
 function autosize() { const t = $('#in'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 160) + 'px'; }

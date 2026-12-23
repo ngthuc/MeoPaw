@@ -8,6 +8,7 @@ import { WebSocketServer } from 'ws';
 import { Store } from './store.js';
 import { Skills } from './skills.js';
 import { Runner } from './runner.js';
+import { Sessions } from './sessions.js';
 import { Scheduler } from './scheduler.js';
 import { LocalClaude, defaultClaudeDir, isSessionId } from './claude-local.js';
 import { Bridge, mockEngine, sdkEngine } from './bridge.js';
@@ -33,14 +34,16 @@ export async function createApp(opts) {
   skills.seed();
   const engine = opts.mock ? await import('./agent-mock.js') : await import('./agent-real.js');
   const runner = new Runner(store, engine, opts);
+  const sessions = new Sessions({ store, runner, engine, opts });
+  runner.sessions = sessions;
   const scheduler = new Scheduler({ store, runner, concurrency: opts.concurrency });
   const claudeDir = opts.claudeDir || defaultClaudeDir();
   const sdkFns = opts.mock ? {} : await import('@anthropic-ai/claude-agent-sdk').then((m) => ({ listSessions: m.listSessions, getSessionMessages: m.getSessionMessages })).catch(() => ({}));
-  const local = new LocalClaude({ dir: claudeDir, ...sdkFns, ...(opts.localDeps || {}), isOwn: (id) => store.state.agents.some((a) => a.sessionId === id), hide: (cwd) => sameDir(cwd, path.join(opts.dataDir, 'bridge')) });
+  const local = new LocalClaude({ dir: claudeDir, ...sdkFns, ...(opts.localDeps || {}), isOwn: (id) => store.state.agents.some((a) => a.sessionId === id) || sessions.liveIds().has(id), hide: (cwd) => sameDir(cwd, path.join(opts.dataDir, 'bridge')) });
   const bridge = new Bridge({ store, dataDir: opts.dataDir, mock: !!opts.mock, engine: opts.bridgeEngine || (opts.mock ? mockEngine : sdkEngine) });
   const hooks = new HookHub({ store, token: loadHookToken(opts.dataDir), hasViewers: () => clients.size > 0, holdMs: opts.hookHoldMs });
   const terms = new Terminals({ store, claudeBin: opts.claudeBin, load: opts.loadPty });
-  const app = { store, skills, runner, scheduler, opts, local, bridge, hooks, terms };
+  const app = { store, skills, runner, sessions, scheduler, opts, local, bridge, hooks, terms };
   opts.app = app;
 
   if (!store.state.agents.length) {
@@ -53,9 +56,10 @@ export async function createApp(opts) {
   let port = 0;
 
   /* ---------- helpers ---------- */
-  const publicAgent = (a) => ({ ...a, sessionId: undefined, hasSession: !!a.sessionId, status: runner.status(a.name), queued: runner.state(a.name).queue.length, pending: runner.pending(a.name) });
+  const publicAgent = (a) => ({ ...a, sessionId: undefined, hasSession: !!a.sessionId, awake: sessions.isAwake(a.name), live: sessions.isLive(a.name), pid: sessions.pid(a.name) || undefined, status: runner.status(a.name), queued: runner.state(a.name).queue.length, pending: runner.pending(a.name) });
   const snapshot = () => ({ agents: store.state.agents.map(publicAgent), skills: skills.list(), tasks: store.state.tasks, cwd: opts.cwd, dataDir: opts.dataDir, mock: !!opts.mock, models: MODELS, perms: PERMS, apiKeyInEnv: !!process.env.ANTHROPIC_API_KEY, version: opts.version });
   const pushAgents = () => store.emit('event', { t: 'agents', agents: store.state.agents.map(publicAgent) });
+  sessions.onChange = () => pushAgents();
   const pushSkills = () => store.emit('event', { t: 'skills', skills: skills.list() });
   const roomOk = (r) => r === 'group' || !!store.agent(r);
   const ownerFiles = (owner) => ({ uploads: listDir(store.uploadsDir(owner)), outputs: listDir(store.outputsDir(owner)) });
@@ -72,7 +76,7 @@ export async function createApp(opts) {
     const rows = store.state.agents.map((a) => {
       const ts = store.state.tasks.filter((t) => t.agent === a.name);
       const last = [...store.messages(a.name)].reverse().find((m) => m.role === 'user');
-      return { n: a.name, s: runner.isBusy(a.name) ? 'Đang chạy' : 'Sẵn sàng', q: ts.length, d: ts.filter((t) => t.status === 'done').length, f: ts.filter((t) => t.status === 'failed').length, a: listDir(store.outputsDir(a.name)).length, l: last ? clip(last.text, 48) : 'Chưa có' };
+      return { n: a.name, s: runner.isBusy(a.name) ? 'Đang chạy' : sessions.isAwake(a.name) ? 'Sẵn sàng' : 'Đang ngủ', q: ts.length, d: ts.filter((t) => t.status === 'done').length, f: ts.filter((t) => t.status === 'failed').length, a: listDir(store.outputsDir(a.name)).length, l: last ? clip(last.text, 48) : 'Chưa có' };
     });
     const total = rows.reduce((s, r) => s + r.q, 0), arts = rows.reduce((s, r) => s + r.a, 0);
     const text = `${rows.length} agent · ${total} task · ${arts} artifact · ${rows.filter((r) => r.s === 'Đang chạy').length} agent đang chạy.`;
@@ -89,13 +93,20 @@ export async function createApp(opts) {
     if (text.trim() === '/report') return compileReport();
     if (text.trim() === '/help') return void store.post('group', { role: 'sys', text: 'Lệnh: /report · @agent nội dung để giao việc' });
     if (text.startsWith('/')) return void store.post('group', { role: 'sys', text: 'Lệnh không tồn tại. Gõ /help.' });
-    const names = [...new Set([...text.matchAll(/@([a-z0-9_-]+)/g)].map((m) => m[1]))].filter((n) => store.agent(n));
-    if (names.length) {
-      const task = text.replace(/@[a-z0-9_-]+/g, '').trim();
+    const mentioned = [...new Set([...text.matchAll(/@([A-Za-z0-9_-]+)/g)].map((m) => m[1]))];
+    const names = mentioned.filter((n) => store.agent(n));
+    const outside = mentioned.filter((n) => !store.agent(n) && liveByName(n));
+    if (names.length || outside.length) {
+      const task = text.replace(/@[A-Za-z0-9_-]+/g, '').trim();
       if (!task) return void store.post('group', { role: 'sys', text: 'Hãy viết nội dung yêu cầu sau @tên' });
       for (const n of names) {
         const t = scheduler.create({ title: task, prompt: task, agent: n, priority: 6, fromGroup: true });
         store.post('group', { role: 'sys', text: `Đã giao task ${t.id} cho @${n}. Nếu agent ở chế độ “hỏi trước”, hãy cho phép thao tác trong phòng của agent.` });
+      }
+      for (const n of outside) {
+        bridge.send(liveByName(n), task)
+          .then(() => store.post('group', { role: 'sys', text: `Đã nhắn tới phiên @${n}. Phản hồi hiện trong phòng của phiên đó.` }))
+          .catch((e) => store.post('group', { role: 'sys', text: `Không nhắn được tới @${n}: ${e.message}`, error: true }));
       }
     } else if (/(báo cáo|tổng hợp|report)/i.test(text)) compileReport();
     else store.post('group', { role: 'sys', text: 'Dùng @tên-agent để giao việc hoặc /report để tổng hợp' });
@@ -114,9 +125,22 @@ export async function createApp(opts) {
     else if (c === '/skills') sys(a.skills.length ? `Skill đã nạp: ${a.skills.join(', ')}` : 'Chưa nạp skill nào');
     else if (c === '/files') { const f = ownerFiles(name); sys(`Tải lên: ${f.uploads.map((x) => x.name).join(', ') || '(trống)'} · Artifacts: ${f.outputs.map((x) => x.name).join(', ') || '(trống)'}`); }
     else if (c === '/dirs') sys(`Thư mục: ${a.dirs.map((d) => `${d.path} (${d.mode})`).join(', ')}`);
-    else if (c === '/clear') { store.clearRoom(name); a.sessionId = undefined; store.save(); sys('Đã xóa hội thoại và bắt đầu phiên mới'); }
+    else if (c === '/clear') { store.clearRoom(name); a.sessionId = undefined; store.save(); sessions.restart(name).catch(() => {}); sys('Đã xóa hội thoại và bắt đầu phiên mới'); }
     else sys('Lệnh không tồn tại. Gõ /help để xem danh sách.');
   }
+
+  /** One conversation for a claude session outside MeoPaw: what its saved transcript holds, plus what MeoPaw sent that is not in it yet. */
+  async function sessionChat(id) {
+    // what MeoPaw itself sent arrives in the transcript as a message from "MeoPaw": show it as the user's own line
+    const saved = (await local.transcript(id, { limit: 80 }).catch(() => [])).map((m) => (m.role === 'peer' && m.who === 'MeoPaw' ? { ...m, role: 'user', who: undefined } : m));
+    const seen = saved.map((m) => m.text);
+    const extra = bridge.thread(id).filter((m) => m.role !== 'user' || !seen.some((t) => t.includes(m.text.slice(0, 60))));
+    return [...saved.map((m) => ({ role: m.role === 'assistant' ? 'agent' : m.role, who: m.who, text: m.text })),
+      ...extra.map((m) => ({ role: m.role === 'user' ? 'user' : m.role === 'peer' ? 'agent' : 'sys', ts: m.ts, text: m.text, bridge: true }))];
+  }
+
+  /** @name in the group room can also be a claude session that is running outside MeoPaw */
+  function liveByName(n) { return local.live().find((x) => !x.own && x.canMessage && x.name.toLowerCase() === String(n).toLowerCase()); }
 
   /* ---------- http plumbing ---------- */
   const allowedHosts = () => new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
@@ -208,6 +232,7 @@ export async function createApp(opts) {
       store.state.agents.push(a); store.save(); pushAgents();
       store.post('group', { role: 'sys', text: `@${a.name} đã tham gia phòng nhóm` });
       store.post(a.name, { role: 'sys', text: `Phòng @${a.name} đã sẵn sàng` });
+      sessions.wake(a.name).catch(() => {});   // a new agent starts awake so other sessions can reach it
       return send(res, 201, publicAgent(a));
     }
     if ((g = p.match(/^\/api\/agents\/([a-z0-9_-]+)$/))) {
@@ -216,20 +241,28 @@ export async function createApp(opts) {
       if (m === 'PATCH') {
         const b = await readJson(req);
         const next = { ...a };
-        for (const k of ['role', 'model', 'perm', 'system', 'cwd', 'skills', 'dirs']) if (b[k] !== undefined) next[k] = b[k];
+        for (const k of ['role', 'model', 'perm', 'system', 'cwd', 'skills', 'dirs', 'relay']) if (b[k] !== undefined) next[k] = b[k];
         validateAgent(next, skills);
         Object.assign(a, next);
         store.save(); pushAgents();
+        sessions.restart(a.name).catch(() => {});   // an awake agent reopens with the new settings
         return send(res, 200, publicAgent(a));
       }
       if (m === 'DELETE') {
         runner.stop(a.name);
+        await sessions._close(a.name);
         for (const t of store.state.tasks) if (t.agent === a.name && ['pending', 'running', 'blocked'].includes(t.status)) t.status = 'cancelled';
         store.state.agents = store.state.agents.filter((x) => x.name !== a.name);
         store.removeAgentData(a.name); store.flush(); pushAgents(); scheduler.changed();
         store.post('group', { role: 'sys', text: `@${a.name} đã rời phòng nhóm` });
         return send(res, 200, { ok: true });
       }
+    }
+
+    if ((g = p.match(/^\/api\/agents\/([a-z0-9_-]+)\/(sleep|wake)$/)) && m === 'POST') {
+      if (!store.agent(g[1])) throw new HttpError(404, 'Không có agent này');
+      try { await (g[2] === 'sleep' ? sessions.sleep(g[1]) : sessions.wake(g[1])); } catch (e) { throw new HttpError(500, String(e.message || e)); }
+      return send(res, 200, publicAgent(store.agent(g[1])));
     }
 
     if (m === 'GET' && p === '/api/skills') return send(res, 200, skills.list());
@@ -315,6 +348,7 @@ export async function createApp(opts) {
     }
     if (m === 'GET' && p === '/api/local/past') return send(res, 200, await local.past({ limit: Math.min(Number(url.searchParams.get('limit') || 30), 100) }).catch(() => []));
     if ((g = p.match(/^\/api\/local\/transcript\/([0-9a-f-]{36})$/)) && m === 'GET') return send(res, 200, await local.transcript(g[1]).catch(() => []));
+    if ((g = p.match(/^\/api\/local\/sessions\/([0-9a-f-]{36})\/chat$/)) && m === 'GET') return send(res, 200, await sessionChat(g[1]));
     if ((g = p.match(/^\/api\/local\/sessions\/([0-9a-f-]{36})(?:\/(send|approvals))?$/))) {
       const [, id, act] = g;
       if (!isSessionId(id)) throw new HttpError(400, 'Mã phiên không hợp lệ');
@@ -406,6 +440,8 @@ export async function createApp(opts) {
           await new Promise((resolve, reject) => { server.once('error', reject); server.listen(p, '127.0.0.1', () => { server.off('error', reject); resolve(); }); });
           port = server.address().port;
           scheduler.start();
+          sessions.startIdleWatch();
+          sessions.startup().catch(() => {});
           return port;
         } catch (e) { if (e.code !== 'EADDRINUSE' || preferred === 0) throw e; }
       }
@@ -416,6 +452,7 @@ export async function createApp(opts) {
       scheduler.stop();
       hooks.stop(); bridge.closeAll(); terms.closeAll();
       for (const n of store.state.agents) runner.stop(n.name);
+      await sessions.closeAll();
       for (const c of clients) c.terminate();
       store.flush();
       server.closeAllConnections?.();
@@ -435,7 +472,7 @@ function newAgent(b, opts) {
   return {
     name: b.name, role: String(b.role || 'Trợ lý đa năng').slice(0, 120), model: b.model || 'default', perm: b.perm || 'default',
     cwd, system: String(b.system || ''), skills: Array.isArray(b.skills) ? b.skills : [],
-    dirs: Array.isArray(b.dirs) && b.dirs.length ? b.dirs : [{ path: cwd, mode: 'rw' }], createdAt: now()
+    dirs: Array.isArray(b.dirs) && b.dirs.length ? b.dirs : [{ path: cwd, mode: 'rw' }], awake: true, createdAt: now()
   };
 }
 
@@ -447,5 +484,6 @@ function validateAgent(a, skills) {
   if (!Array.isArray(a.dirs) || a.dirs.some((d) => typeof d?.path !== 'string' || !['rw', 'ro'].includes(d.mode))) throw new HttpError(400, 'Danh sách thư mục không hợp lệ');
   if (!Array.isArray(a.skills) || a.skills.some((s) => !isSkillName(s) || !skills.get(s))) throw new HttpError(400, 'Có skill không tồn tại');
   if (typeof a.system !== 'string' || a.system.length > 20000) throw new HttpError(400, 'System prompt không hợp lệ');
+  a.relay = a.relay === true;
   a.role = String(a.role || '').slice(0, 120);
 }

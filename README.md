@@ -37,7 +37,10 @@ MeoPaw mở một server local, in ra địa chỉ có token rồi mở giao di�
 - **Panel mỗi phòng:** tệp tải lên, thư mục được truy cập, artifacts, cấu hình agent.
 - **Trình xem:** Markdown (kèm sơ đồ Mermaid như sequence, flowchart, có phóng to, kéo, toàn màn hình, và liên kết `#mục` trong tài liệu), HTML (khung cô lập), PDF, ảnh, Excalidraw (xem, phóng to, kéo), văn bản.
 - **Giao diện:** chọn Hệ thống, Tối hoặc Sáng (nhớ lựa chọn trong trình duyệt), thanh bên, bảng phụ và danh sách phiên đều thu gọn được. Hoạt động trực tiếp của phiên `claude` nằm ở bảng phụ bên phải.
-- **Claude Code trên máy:** liệt kê các phiên `claude` đang chạy cùng task của chúng, nhắn tin cho phiên đó, xem hoạt động trực tiếp qua hook và duyệt quyền từ web, hoặc mở terminal `claude` ngay trong MeoPaw.
+- **Mọi thứ là phòng chat:** agent của MeoPaw và phiên `claude` đang chạy ở terminal nằm chung một danh sách phòng, mở và nhắn như nhau. Phòng của phiên terminal hiện hội thoại, task và hoạt động trực tiếp (qua hook) của nó.
+- **Thức và ngủ:** mỗi agent là một phiên `claude` mang đúng tên agent, nên `claude` ở terminal nhắn tới tên đó là gặp. Bấm **Cho ngủ** để đóng tiến trình nhưng giữ cấu hình, lịch sử, task, skill và tệp; nhắn tin hoặc bấm **Đánh thức** để mở lại và nối tiếp ngữ cảnh. Trạng thái thức hoặc ngủ được nhớ qua lần khởi động sau.
+- **Các phòng nói chuyện với nhau:** agent có công cụ `list_rooms`, `send_to_room`, `read_room` để nhắn cho agent khác hoặc cho phiên terminal. Trong phòng nhóm, `@tên` giao việc cho agent, hoặc nhắn thẳng cho phiên terminal mang tên đó.
+- **Claude Code trên máy:** xem lại phiên đã dừng, bật hook để xem hoạt động và duyệt quyền từ web, hoặc mở terminal `claude` ngay trong MeoPaw.
 
 ## Bắt đầu nhanh
 
@@ -65,6 +68,7 @@ npx @ngthuc/meopaw@latest --mock
 | `--max-turns <số>` | Giới hạn số lượt gọi công cụ cho mỗi yêu cầu |
 | `--user-settings` | Nạp thêm cài đặt, skill và hook cá nhân trong `~/.claude` |
 | `--sync-hooks` | Mỗi lần khởi động, chuyển hook MeoPaw đã cài sang đúng cổng đang chạy |
+| `--idle-sleep <phút>` | Cho agent tự đi ngủ sau chừng ấy phút không có việc (mặc định tắt) |
 | `--claude-dir <thư mục>` | Thư mục cấu hình Claude Code để đọc phiên và task, mặc định `~/.claude` (hoặc biến `CLAUDE_CONFIG_DIR`) |
 | `--no-open` | Không tự mở trình duyệt |
 | `--mock` | Chế độ mô phỏng, không gọi Claude |

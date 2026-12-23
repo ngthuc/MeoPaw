@@ -61,3 +61,12 @@ export function listDir(dir) {
     return [];
   }
 }
+
+/** The saved form of a message from another claude session wraps the text in a tag that names the sender. */
+export function parseInbound(raw) {
+  const t = String(raw || '').trim();
+  const m = t.match(/<cross-session-message\b([^>]*)>\s*([\s\S]*?)\s*<\/cross-session-message>/);
+  if (!m) return { who: undefined, body: t };
+  const name = (m[1].match(/from-name="([^"]{1,60})"/) || [])[1];
+  return { who: name || undefined, body: m[2] || t };
+}
