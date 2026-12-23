@@ -21,7 +21,7 @@ async function localLoad() {
 }
 async function localOpen() {
   clearInterval(lTimer);
-  await act(localLoad);
+  await withLoading(() => act(localLoad));
   if (L.sel) await loadDetail();
   renderLocal();
   lTimer = setInterval(async () => { if (ui.view !== 'local') return clearInterval(lTimer); try {

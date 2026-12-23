@@ -317,7 +317,7 @@ async function openViewer(owner, kind, name, opts = {}) {
 /* opts.full opens it at full screen straight away */
 async function openViewerAt(url, name, opts = {}) {
   let v;
-  try { v = await viewerBody(url, name); } catch (e) { return toast(e.message); }
+  try { v = await withLoading(() => viewerBody(url, name)); } catch (e) { return toast(e.message); }
   openModal(name, v.html, '', 'viewer');
   /* the only extra buttons live in the header: raw text (Markdown only) and "open on its own page" */
   const hb = $('#modal .hb');
@@ -386,8 +386,7 @@ function setView(v) {
 async function openRoom(room) {
   ui.room = room; ui.view = 'chat'; $('#app').dataset.side = ''; $('#app').dataset.panel = '';
   renderPanel.sig = '';
-  if (isExt()) await act(() => loadExt(extId()));
-  else if (!msgs.has(room)) await act(() => loadRoom(room)); else await act(() => loadFiles(room));
+  await withLoading(() => (isExt() ? act(() => loadExt(extId())) : !msgs.has(room) ? act(() => loadRoom(room)) : act(() => loadFiles(room))));
   renderLog.force = true; renderAll(); $('#in').focus();
 }
 
@@ -425,7 +424,7 @@ const acts = {
   viewFile: (a) => { const [o, k, n] = a.split('|'); openViewer(o, k, decodeURIComponent(n), { full: true }); },
   presMenu: (_, el) => { const on = agent(ui.room)?.awake !== false; openCtx(el, [['Đang hoạt động', 'wakeAgent', '', false, on], ['Vắng mặt', 'sleepAgent', '', false, !on]]); },
   rowMenu: (a, el) => openCtx(el, [['Chia sẻ', 'shareFile', a], ['Xóa', 'askDelFile', a, true]]),
-  shareFile: (a) => { closeCtx(); const [o, k, n] = a.split('|'); act(async () => { const r = await api('POST', '/api/share', { owner: o, kind: k, name: decodeURIComponent(n) }); const w = window.open(r.url, '_blank'); if (w) w.opener = null; else location.assign(r.url); }); },
+  shareFile: (a) => { closeCtx(); const [o, k, n] = a.split('|'); act(async () => { const r = await withLoading(() => api('POST', '/api/share', { owner: o, kind: k, name: decodeURIComponent(n) })); const w = window.open(r.url, '_blank'); if (w) w.opener = null; else location.assign(r.url); }); },
   askDelFile: (a) => { closeCtx(); const n = decodeURIComponent(a.split('|')[2]); openModal('Xóa artifact', `<p style="margin:0">Xóa <b>${esc(n)}</b>? Tệp bị xóa khỏi máy và không hoàn tác được.</p>`, `<button class="btn" data-act="close">Hủy</button><button class="btn danger" data-act="delFileOk" data-a="${a}">Xóa</button>`); },
   delFileOk: async (a) => { closeModal(); await acts.delFile(a); },
   rawToggle: (a, el) => { const t = decodeURIComponent(a); $('#modal .viewer').innerHTML = `<pre class="code" style="white-space:pre-wrap">${esc(t)}</pre>`; el.remove(); },
@@ -530,4 +529,5 @@ function hideCmds() { $('#cmds').style.display = 'none'; }
   if (want && (want === 'group' || agent(want))) { if (hv.get('tab')) ui[want === 'group' ? 'gtab' : 'tab'] = hv.get('tab'); await openRoom(want); }
   if (location.hash) history.replaceState(null, '', location.pathname);
   connect();
+  loading.stop();   // the page shipped with the overlay on; the first screen is ready now
 })();
