@@ -112,9 +112,11 @@ npx @ngthuc/meopaw@latest hooks print                    # chỉ in ra, không g
 
 Nếu hook đang trỏ tới một cổng khác (ví dụ trước đây bạn chạy cổng 12279), `hooks status` cho biết cổng đang dùng và `reload` (hay `hooks reinstall`) chuyển sang cổng mới, giữ nguyên các hook khác của bạn. Muốn tự đồng bộ, chạy `npx @ngthuc/meopaw@latest --sync-hooks`: mỗi lần khởi động MeoPaw sửa hook đã cài cho khớp cổng thực tế (kể cả khi cổng ưu tiên bận và MeoPaw nhảy sang cổng kế tiếp). Cờ này chỉ sửa những nơi đã có hook MeoPaw, không tự cài mới, và nếu bạn chạy nhiều MeoPaw cùng lúc thì chúng sẽ giành nhau sửa hook.
 
-- `install` chỉ thêm các hook HTTP của MeoPaw, giữ nguyên phần còn lại, tạo bản sao lưu `<tệp>.meopaw-backup` lần đầu, và từ chối ghi nếu tệp cài đặt không phải JSON hợp lệ.
-- Hook gửi sự kiện (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `Stop`, `TaskCreated`...) tới `127.0.0.1` kèm một mã riêng, lưu ở `~/.meopaw/hook-token` (quyền `600`). Mã này khác mã của giao diện web. Sự kiện chỉ giữ trong bộ nhớ.
-- Hook không bao giờ chặn Claude Code: MeoPaw tắt thì Claude Code vẫn chạy bình thường.
+- `install` chỉ thêm các hook của MeoPaw, giữ nguyên phần còn lại, tạo bản sao lưu `<tệp>.meopaw-backup` lần đầu, và từ chối ghi nếu tệp cài đặt không phải JSON hợp lệ.
+- Mỗi hook chạy một đoạn relay nhỏ, `~/.meopaw/hook-relay.mjs` (chỉ dùng module có sẵn của Node, `install` tự chép vào). Relay đọc sự kiện (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `Stop`, `TaskCreated`...) từ Claude Code và gửi tới `127.0.0.1` kèm một mã riêng, lưu ở `~/.meopaw/hook-token` (quyền `600`). Mã này khác mã của giao diện web và **không nằm trong tệp cài đặt của Claude Code**. Sự kiện chỉ giữ trong bộ nhớ.
+- **MeoPaw tắt thì Claude Code vẫn chạy và không báo lỗi gì:** nếu không kết nối được, mã sai hoặc quá hạn thì relay im lặng thoát với mã 0. Quyết định duyệt quyền từ web được relay chuyển lại cho Claude Code như bình thường.
+- **Hook kiểu cũ** (HTTP, của các bản trước) vẫn chạy được nhưng Claude Code báo `hook failed ... ECONNREFUSED` ở mỗi lệnh công cụ khi MeoPaw tắt. Chạy `meopaw reload` (hoặc khởi động MeoPaw với `--sync-hooks`) để đổi sang relay; `hooks status` cho biết hook đang ở kiểu nào.
+- Hook gọi `node` bằng đường dẫn tuyệt đối của bản Node đã chạy lệnh `install`. Nếu bạn đổi hoặc gỡ bản Node đó, chạy lại `meopaw reload`.
 - Cổng được ghi cố định vào hook, nên hãy chạy MeoPaw đúng cổng đã dùng khi `install` (`--port`).
 - Duyệt quyền từ web là tùy chọn theo từng phiên. MeoPaw giữ yêu cầu `PermissionRequest` tối đa 20 giây; hết giờ, không có ai xem giao diện, hoặc bạn chọn "Để terminal quyết" thì terminal hỏi như bình thường.
 - Phiên `claude` đang mở cần khởi động lại để nhận hook mới.
@@ -144,6 +146,7 @@ Nếu hook đang trỏ tới một cổng khác (ví dụ trước đây bạn c
 ├── agents/<tên>/uploads  tệp bạn tải lên
 ├── agents/<tên>/outputs  artifacts agent tạo ra
 ├── hook-token            mã riêng cho hook của Claude Code (quyền 600)
+├── hook-relay.mjs        đoạn relay mà các hook chạy (do `hooks install` chép vào)
 └── group/                tệp và artifacts của phòng nhóm
 ```
 

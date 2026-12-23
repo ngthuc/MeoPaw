@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createApp } from './server.js';
 import { expandHome } from './util.js';
 import { defaultClaudeDir } from './claude-local.js';
-import { HOOK_EVENTS, buildHooks, hooksInstalled, hooksPorts, installHooks, syncHooks, loadHookToken, uninstallHooks } from './hooks.js';
+import { HOOK_EVENTS, RELAY_FILE, buildHooks, hooksInstalled, hooksKind, hooksPorts, installHooks, syncHooks, loadHookToken, uninstallHooks } from './hooks.js';
 
 // The port the page is served on unless --port says otherwise; the next free one is used if it is busy.
 export const DEFAULT_PORT = 9898;
@@ -110,12 +110,12 @@ export function hooksCli(argv, out = console.log) {
   const files = hookFiles(o);
   if (!files[o.scope]) throw new Error('--scope phải là user, project hoặc local');
   if (cmd === 'status') {
-    for (const [k, f] of Object.entries(files)) out(`${k.padEnd(8)} ${hooksInstalled(f).length ? `đã bật ${hooksInstalled(f).length}/${HOOK_EVENTS.length} sự kiện, trỏ tới cổng ${hooksPorts(f).join(', ') || '?'}` : 'chưa bật'}  (${f})`);
+    for (const [k, f] of Object.entries(files)) out(`${k.padEnd(8)} ${hooksInstalled(f).length ? `đã bật ${hooksInstalled(f).length}/${HOOK_EVENTS.length} sự kiện, trỏ tới cổng ${hooksPorts(f).join(', ') || '?'}${hooksKind(f) === 'relay' ? ', im lặng khi MeoPaw tắt' : ', kiểu cũ: báo lỗi khi MeoPaw tắt, chạy meopaw reload để đổi'}` : 'chưa bật'}  (${f})`);
     return 0;
   }
-  if (cmd === 'print') { out(JSON.stringify({ hooks: buildHooks({ port: o.port, token: loadHookToken(o.dataDir) }) }, null, 2)); return 0; }
+  if (cmd === 'print') { out(JSON.stringify({ hooks: buildHooks({ port: o.port, token: loadHookToken(o.dataDir), relay: path.join(o.dataDir, RELAY_FILE) }) }, null, 2)); return 0; }
   if (cmd === 'install') {
-    const n = installHooks(files[o.scope], { port: o.port, token: loadHookToken(o.dataDir) });
+    const n = installHooks(files[o.scope], { port: o.port, token: loadHookToken(o.dataDir), dataDir: o.dataDir });
     out(`Đã thêm ${n} hook vào ${files[o.scope]} (trỏ tới http://127.0.0.1:${o.port}).`);
     out('Khởi động lại các phiên claude đang mở để nhận hook. Chạy MeoPaw cùng cổng này để xem.');
     return 0;
@@ -127,7 +127,7 @@ export function hooksCli(argv, out = console.log) {
     for (const k of scopes) {
       const old = hooksPorts(files[k]);
       uninstallHooks(files[k]);
-      installHooks(files[k], { port: o.port, token });
+      installHooks(files[k], { port: o.port, token, dataDir: o.dataDir });
       out(`${k.padEnd(8)} ${old.length ? `cổng ${old.join(', ')} → ${o.port}` : `đã cài, cổng ${o.port}`}  (${files[k]})`);
     }
     out(`Hook trỏ tới http://127.0.0.1:${o.port}. Chạy MeoPaw cùng cổng này (--port ${o.port}) và khởi động lại các phiên claude đang mở.`);
@@ -163,7 +163,7 @@ export async function main(argv) {
   if (!o.mock) console.log('  Đăng nhập : dùng phiên "claude login" trên máy này. Nếu thấy lỗi xác thực, hãy đăng nhập Claude Code rồi chạy lại.');
   if (o.syncHooks) {
     try {
-      const done = syncHooks(Object.values(hookFiles(o)), { port: srv.port, token: loadHookToken(o.dataDir) });
+      const done = syncHooks(Object.values(hookFiles(o)), { port: srv.port, token: loadHookToken(o.dataDir), dataDir: o.dataDir });
       for (const c of done) console.log(`  Hook      : ${c.file} cổng ${c.from.join(', ') || '?'} → ${c.to}`);
       if (done.length) console.log('              Khởi động lại các phiên claude đang mở để nhận hook mới.');
       else console.log(`  Hook      : đã khớp cổng ${srv.port} (--sync-hooks)`);
@@ -171,6 +171,7 @@ export async function main(argv) {
   }
   const stale = o.syncHooks ? [] : hooksPorts(path.join(o.claudeDir || defaultClaudeDir(), 'settings.json')).filter((p) => p !== srv.port);
   if (stale.length) console.log(`  Hook      : đang trỏ tới cổng ${stale.join(', ')}, khác cổng này. Chuyển bằng: meopaw hooks reinstall --port ${srv.port}, hoặc chạy với --sync-hooks để tự chuyển mỗi lần khởi động`);
+  if (!o.syncHooks && Object.values(hookFiles(o)).some((f) => ['http', 'mixed'].includes(hooksKind(f)))) console.log('  Hook      : đang dùng kiểu cũ nên Claude Code báo lỗi mỗi lệnh khi MeoPaw tắt. Chuyển sang kiểu im lặng bằng: meopaw reload');
   console.log('  Dừng      : Ctrl+C\n');
   if (o.open) openBrowser(url);
 
