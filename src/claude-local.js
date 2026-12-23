@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { clip } from './util.js';
+import { clip, parseInbound } from './util.js';
 
 /*
  * Read-only view of the Claude Code sessions and task lists on this machine.
@@ -148,6 +148,7 @@ export class LocalClaude {
       else if (Array.isArray(c)) text = c.map((b) => (b?.type === 'text' ? b.text : b?.type === 'tool_use' ? `[${b.name}]` : '')).filter(Boolean).join('\n');
       text = text.trim();
       if (!text || (m.type !== 'user' && m.type !== 'assistant')) continue;
+      if (m.type === 'user' && text.includes('<cross-session-message')) { const { who, body } = parseInbound(text); out.push({ role: 'peer', who, text: clip(body, 4000) }); continue; }
       out.push({ role: m.type, text: clip(text, 4000) });
     }
     return out.slice(-limit);

@@ -5,6 +5,7 @@
 const L = { live: [], taskLists: [], hooks: { installed: {}, pending: [], approvals: [], received: 0 }, terminals: { pty: false, claude: null, items: [] }, claudeDir: '',
   past: null, sel: '', detail: { tasks: [], events: [], thread: [] }, transcript: [], ltab: 'sessions', tsel: '', shellFor: '' };
 const TERMS = new Map(); // terminal id -> { term, fit, ws, el }
+const X = { chat: new Map(), xtab: 'feed' }; // chat of claude sessions opened as rooms: session id -> messages
 let lTimer = 0;
 
 const ago = (t) => { if (!t) return ''; const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? `${s}s trước` : s < 3600 ? `${Math.round(s / 60)} phút trước` : s < 86400 ? `${Math.round(s / 3600)} giờ trước` : `${Math.round(s / 86400)} ngày trước`; };
@@ -16,7 +17,6 @@ async function localLoad() {
   const d = await api('GET', '/api/local');
   Object.assign(L, { live: d.live, taskLists: d.taskLists, hooks: d.hooks, terminals: d.terminals, claudeDir: d.claudeDir });
   if (L.sel.startsWith('live:') && !L.live.some((x) => x.sessionId === L.sel.slice(5))) { L.sel = ''; L.shellFor = ''; }
-  if (!L.sel && L.live[0]) selectLocal('live:' + L.live[0].sessionId, true);
   for (const t of L.terminals.items) if (!TERMS.has(t.id) && !t.exited) attachTerm(t);
 }
 async function localOpen() {
@@ -45,7 +45,7 @@ const loadDetail = () => selectLocal(L.sel, true);
 /* ---------- rendering ---------- */
 function renderLocal() {
   if (ui.view !== 'local') return;
-  $('#ltabs').innerHTML = [['sessions', 'Phiên Claude Code'], ['terms', `Terminal${L.terminals.items.length ? ' · ' + L.terminals.items.length : ''}`], ['hooks', 'Hook']]
+  $('#ltabs').innerHTML = [['sessions', 'Phiên đã dừng'], ['terms', `Terminal${L.terminals.items.length ? ' · ' + L.terminals.items.length : ''}`], ['hooks', 'Hook']]
     .map(([k, t]) => `<button class="${L.ltab === k ? 'on' : ''}" data-act="lTab" data-a="${k}">${t}</button>`).join('');
   $('#lbody').style.display = L.ltab === 'terms' ? 'none' : '';
   $('#termwrap').style.display = L.ltab === 'terms' ? 'flex' : 'none';
@@ -67,13 +67,7 @@ function buildShell() {
 function renderLocalList() {
   const el = $('#lList'); if (!el) return;
   let h = '<div class="colbar"><span class="ct">Phiên</span><button class="btn ghost sm colb" data-act="colList" aria-label="Thu gọn danh sách phiên" title="Thu gọn"></button></div>';
-  h += `<div class="sec"><span>Đang chạy · ${L.live.length}</span><button class="btn ghost sm" data-act="lRefresh" title="Làm mới">↻</button></div>`;
-  if (!L.live.length) h += '<div class="empty">Không thấy phiên Claude Code nào đang chạy. Mở <span class="mono">claude</span> ở một terminal rồi bấm làm mới.</div>';
-  for (const s of L.live) {
-    h += `<button class="item lrow ${L.sel === 'live:' + s.sessionId ? 'sel' : ''}" data-act="lSel" data-a="live:${esc(s.sessionId)}"><div class="r"><span class="nm">${esc(s.name)}</span>
-      <span class="chip ${s.status === 'busy' ? 'warn' : 'good'}">${s.status === 'busy' ? 'đang làm' : s.status === 'idle' ? 'rảnh' : esc(s.status)}</span>${s.own ? '<span class="chip">agent MeoPaw</span>' : ''}${s.bridged ? '<span class="chip on">đã nối</span>' : ''}</div>
-      <div class="mt mono">${esc(shortPath(s.cwd))}</div><div class="mt">${esc(s.entrypoint || s.kind)} · pid ${s.pid} · ${ago(s.startedAt)}</div></button>`;
-  }
+  h += `<div class="sec"><span>Phiên đang chạy hiện trong danh sách phòng chat, bên trái</span><button class="btn ghost sm" data-act="lRefresh" title="Làm mới">↻</button></div>`;
   const others = L.taskLists.filter((x) => !x.live);
   if (others.length) {
     h += `<div class="sec"><span>Danh sách task khác · ${others.length}</span></div>`;
@@ -94,7 +88,7 @@ function renderDetail() { renderDetailHead(); renderTasksBox(); renderFeed(); re
 function renderDetailHead() {
   const el = $('#ldHead'); if (!el) return;
   const { kind, id, live, past } = cur();
-  if (!L.sel) { el.innerHTML = '<div class="empty">Chọn một phiên ở bên trái để xem task, hoạt động và nhắn tin.</div>'; return; }
+  if (!L.sel) { el.innerHTML = '<div class="empty">Chọn một phiên đã dừng để xem lại nội dung hoặc tiếp tục trong terminal. Phiên đang chạy nằm trong danh sách phòng chat.</div>'; return; }
   if (kind === 'live' && live) {
     const hk = L.hooks.installed;
     el.innerHTML = `<div class="r"><h3>${esc(live.name)}</h3><span class="chip ${live.status === 'busy' ? 'warn' : 'good'}">${live.status === 'busy' ? 'đang làm' : 'rảnh'}</span><span class="chip mono">${esc(live.entrypoint || live.kind)}</span><span class="chip mono">v${esc(live.version)}</span><span class="chip mono">pid ${live.pid}</span></div>
@@ -182,11 +176,15 @@ function renderPerms() {
 function localEvent(e) {
   if (e.t === 'hook') {
     L.hooks.received++;
-    if (L.sel === 'live:' + e.ev.sessionId) { (L.detail.events ||= []).push(e.ev); if (L.detail.events.length > 200) L.detail.events.shift(); if (ui.view === 'local') { renderFeed(); if (L.detail.events.length === 1) renderDetailHead(); } }
+    if (L.sel === 'live:' + e.ev.sessionId) {
+      (L.detail.events ||= []).push(e.ev); if (L.detail.events.length > 200) L.detail.events.shift();
+      if (ui.view === 'local') { renderFeed(); if (L.detail.events.length === 1) renderDetailHead(); }
+      else if (ui.view === 'chat' && isExt()) { renderExtPanel(); if (e.ev.event === 'Stop' || e.ev.event === 'UserPromptSubmit') refreshChat(); }
+    }
     return true;
   }
   if (e.t === 'bridge') {
-    if (L.sel === 'live:' + e.sessionId) { (L.detail.thread ||= []).push(e.msg); if (ui.view === 'local') renderThread(); }
+    if (L.sel === 'live:' + e.sessionId) { (L.detail.thread ||= []).push(e.msg); if (ui.view === 'local') renderThread(); else if (ui.view === 'chat' && isExt()) refreshChat(150); }
     return true;
   }
   if (e.t === 'perm') { if (!L.hooks.pending.some((x) => x.id === e.perm.id)) L.hooks.pending.push(e.perm); renderPerms(); if (document.hidden) document.title = '● MeoPaw: có yêu cầu quyền'; return true; }
@@ -240,7 +238,10 @@ function renderTermBar() {
 /* ---------- actions ---------- */
 Object.assign(acts, {
   local: () => { closeModal(); setView('local'); },
-  openLive: (a) => { closeModal(); L.ltab = 'sessions'; L.sel = 'live:' + a; L.shellFor = ''; L.transcript = []; setView('local'); },
+  openLive: (a) => { closeModal(); openRoom('ext:' + a); },
+  xtab: (a) => { X.xtab = a; renderPanel.sig = ''; renderExtPanel(); },
+  xApprove: (a, el) => act(async () => { await api('POST', `/api/local/sessions/${extId()}/approvals`, { on: el.checked }); await localLoad(); renderExtPanel(); toast(el.checked ? 'Sẽ hỏi bạn trên MeoPaw trước khi phiên này chạy lệnh' : 'Đã trả quyền duyệt về terminal'); }),
+  xCloseBridge: () => act(async () => { await api('DELETE', `/api/local/sessions/${extId()}`); await loadExt(extId()); await localLoad(); draw(); }),
   lTab: (a) => { L.ltab = a; L.shellFor = ''; renderLocal(); },
   lRefresh: () => act(async () => { await localLoad(); if (L.sel) await loadDetail(); renderLocal(); }),
   lSel: (a) => act(() => selectLocal(a)),
@@ -266,3 +267,70 @@ localLoad().then(renderPerms).catch(() => {});
 
 /* keep the sidebar list of running sessions fresh while another view is open */
 setInterval(() => { if (!document.hidden && ui.view !== 'local') localLoad().then(() => { renderPerms(); draw(); }).catch(() => {}); }, 5000);
+
+
+/* ---------- a claude session as a chat room ---------- */
+async function loadExt(id) {
+  const [d, chat] = await Promise.all([
+    api('GET', `/api/local/sessions/${id}`).catch(() => ({ tasks: [], events: [], thread: [] })),
+    api('GET', `/api/local/sessions/${id}/chat`).catch(() => [])
+  ]);
+  L.sel = 'live:' + id; L.detail = d; X.chat.set(id, chat);
+}
+
+let chatTimer = 0;
+function refreshChat(delay = 500) {
+  clearTimeout(chatTimer);
+  chatTimer = setTimeout(async () => {
+    if (!isExt()) return;
+    const id = extId();
+    try { X.chat.set(id, await api('GET', `/api/local/sessions/${id}/chat`)); if (isExt() && extId() === id) renderLog(); } catch { /* next tick */ }
+  }, delay);
+}
+
+function extLogHTML() {
+  const list = X.chat.get(extId());
+  if (!list) return '<div class="ln sys">Đang tải hội thoại…</div>';
+  if (!list.length) return '<div class="ln sys">Chưa có nội dung. Gõ tin nhắn bên dưới để gửi tới phiên này.</div>';
+  let h = '';
+  for (const m of list) {
+    if (m.role === 'sys') h += `<div class="ln sys">— ${esc(m.text)} —</div>`;
+    else if (m.role === 'user') h += `<div class="ln u"><span class="pr">❯</span>${linkify(esc(m.text))}</div>`;
+    else if (m.role === 'peer') h += peerHTML(m);
+    else if (/^(\[[^\]\n]+\]\s*)+$/.test(m.text)) h += `<div class="ln th">⚙ ${esc(m.text.replace(/[\[\]]/g, '').trim().replace(/\s+/g, ', '))}</div>`;
+    else h += `<div class="ln ag">${md(m.text)}</div>`;
+  }
+  return h;
+}
+
+function renderExtPanel() {
+  const el = $('#pcontent'); if (!el) return;
+  const x = extLive();
+  const ev = L.detail.events || [], tasks = L.detail.tasks || [];
+  const tabs = [['feed', 'Hoạt động', ev.length], ['tasks', 'Task', tasks.length], ['info', 'Phiên', '']];
+  if (!tabs.some((t) => t[0] === X.xtab)) X.xtab = 'feed';
+  let body;
+  if (X.xtab === 'feed') {
+    body = ev.length ? `<div class="pfeed">${ev.slice(-80).reverse().map((e) => `<div class="fe"><div class="h"><span class="t">${fmtT(e.ts)}</span><span class="e">${esc(e.event)}</span>${e.tool ? `<span class="chip mono">${esc(e.tool)}</span>` : ''}</div><div class="s">${esc(e.summary)}</div></div>`).join('')}</div>`
+      : '<div class="empty">Chưa nhận sự kiện nào. Bật hook (Claude Code trên máy, tab Hook) rồi khởi động lại phiên để xem hoạt động trực tiếp.</div>';
+  } else if (X.xtab === 'tasks') {
+    body = tasks.length ? tasks.map((t) => `<div class="ltask ${TASK_CLS[t.status]}"><span class="ic">${TASK_ICON[t.status]}</span><div><div class="s">${esc(t.status === 'in_progress' && t.activeForm ? t.activeForm : t.subject)}</div></div></div>`).join('') : '<div class="empty">Phiên này chưa có task nào.</div>';
+  } else {
+    body = x ? `<div class="item"><div class="r"><span class="nm">${esc(x.name)}</span><span class="chip ${x.status === 'busy' ? 'warn' : 'good'}">${x.status === 'busy' ? 'đang làm' : 'rảnh'}</span></div>
+      <div class="mt mono">${esc(x.cwd)}</div><div class="mt">${esc(x.entrypoint || x.kind)} · v${esc(x.version)} · pid ${x.pid} · mã phiên <span class="mono">${esc(x.sessionId.slice(0, 8))}</span></div></div>
+      <label class="chk" style="margin:10px 0"><input type="checkbox" data-act="xApprove" ${x.approvals ? 'checked' : ''}> Duyệt quyền từ MeoPaw (cần bật hook)</label>
+      ${x.bridged ? '<div class="bt"><button class="btn sm" data-act="xCloseBridge">Đóng cầu nối</button></div>' : ''}
+      <p class="hint">Phòng này và phòng của agent là như nhau: nhắn ở khung chat bên trái, hoặc trong phòng nhóm bằng <span class="mono">@${esc(x.name)} nội dung</span>. Agent trong MeoPaw dùng công cụ send_to_room để nhắn vào đây, MeoPaw sẽ hỏi bạn trước.</p>` : '<div class="empty">Phiên này không còn chạy.</div>';
+  }
+  const keep = $('#pbody')?.scrollTop || 0, same = renderPanel.sig === 'ext' + X.xtab + extId();
+  el.innerHTML = `<div class="tabs" role="tablist">${tabs.map((t) => `<button role="tab" class="${t[0] === X.xtab ? 'sel' : ''}" data-act="xtab" data-a="${t[0]}">${t[1]}${t[2] !== '' ? `<span class="cnt">${t[2]}</span>` : ''}</button>`).join('')}<button class="btn ghost sm colb pcol" data-act="colPanel" aria-label="Thu gọn bảng phụ" title="Thu gọn bảng phụ"></button></div><div class="pbody" id="pbody">${body}</div>`;
+  if ($('#pbody')) $('#pbody').scrollTop = same ? keep : 0;
+  renderPanel.sig = 'ext' + X.xtab + extId();
+}
+
+/* keep an open session room fresh: its saved conversation changes when the terminal is used */
+setInterval(async () => {
+  if (document.hidden || ui.view !== 'chat' || !isExt()) return;
+  const id = extId();
+  try { await loadExt(id); if (isExt() && extId() === id) draw(); } catch { /* next tick */ }
+}, 4000);
