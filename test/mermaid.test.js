@@ -27,3 +27,15 @@ test('the diagram library ships with its license and is not pulled from the netw
   assert.doesNotMatch(app, /cdn\.|unpkg|jsdelivr/i);
   assert.ok(JSON.parse(fs.readFileSync(`${root}package.json`, 'utf8')).files.includes('web'));
 });
+
+test('the page ships zoom controls for diagrams and a full-screen toggle for the viewer dialog', async () => {
+  const t = await startApp();
+  try {
+    const app = (await t.call('GET', '/app.js')).text;
+    for (const mark of ['mmSetup', 'mmZoom', 'cardFull', "'viewer'"]) assert.ok(app.includes(mark), mark);
+    const css = (await t.call('GET', '/style.css')).text;
+    for (const mark of ['.mmfull', '.card.viewer.full', '.mmtools']) assert.ok(css.includes(mark), mark);
+    // the viewer dialog is opened through one helper, so every viewer gets the toggle
+    assert.ok(!/openModal\([^)]*, foot, true\)/.test(app), 'a viewer still opens without the viewer variant');
+  } finally { await t.cleanup(); }
+});

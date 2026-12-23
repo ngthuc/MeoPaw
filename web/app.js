@@ -312,6 +312,54 @@ function taskRows() {
   return [...S.tasks].reverse().map((t) => `<tr><td class="mono">${esc(t.id)}</td><td>${esc(clip(t.title, 90))}${t.note ? `<br><span class="mt mute">${esc(t.note)}</span>` : ''}${t.result && t.status === 'done' ? `<br><span class="mt mute">${esc(clip(t.result.replace(/\s+/g, ' '), 120))}</span>` : ''}</td><td>@${esc(t.agent)}</td><td>${t.priority}</td><td class="st-${esc(t.status)}">${STATUS_LABEL[t.status] || t.status}</td><td class="mono">${esc(t.deps.join(', ') || '-')}</td><td>${t.attempts}/${t.maxAttempts}</td><td style="white-space:nowrap">${['pending', 'running', 'blocked'].includes(t.status) ? `<button class="btn sm" data-act="taskCancel" data-a="${esc(t.id)}">Hủy</button>` : ''}${['failed', 'cancelled', 'blocked'].includes(t.status) ? `<button class="btn sm" data-act="taskRetry" data-a="${esc(t.id)}">Thử lại</button>` : ''}${t.status !== 'running' ? `<button class="btn sm danger" data-act="taskDel" data-a="${esc(t.id)}">Xóa</button>` : ''}</td></tr>`).join('');
 }
 
+/* ---------- zoom and pan for rendered diagrams ---------- */
+const MM_BTN = (a, t, l) => `<button type="button" class="btn sm" data-act="mmZ" data-a="${a}" aria-label="${l || t}">${t}</button>`;
+function mmSetup(n) {
+  const box = n.querySelector('.mmsvg'), svg = box?.querySelector('svg');
+  if (!svg) return;
+  const vb = (svg.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number);
+  n._mm = { nat: vb[2] > 0 ? vb[2] : svg.getBoundingClientRect().width || 600, scale: 1, fit: true };
+  box.insertAdjacentHTML('beforebegin', `<div class="mmtools" role="toolbar" aria-label="Phóng to sơ đồ">${MM_BTN('out', '−', 'Thu nhỏ')}<span class="mmpct" aria-live="polite"></span>${MM_BTN('in', '+', 'Phóng to')}${MM_BTN('fit', 'Vừa khung')}${MM_BTN('one', '100%')}${MM_BTN('full', 'Toàn màn hình')}</div>`);
+  mmApply(n);
+}
+function mmApply(n) {
+  const s = n._mm, box = n.querySelector('.mmsvg'), svg = box?.querySelector('svg');
+  if (!s || !svg) return;
+  if (s.fit && box.clientWidth > 40) s.scale = Math.min(n.classList.contains('mmfull') ? 2 : 1, Math.max(0.1, (box.clientWidth - 8) / s.nat));
+  svg.style.maxWidth = 'none'; svg.style.height = 'auto'; svg.style.width = Math.round(s.nat * s.scale) + 'px';
+  const pct = n.querySelector('.mmpct'); if (pct) pct.textContent = Math.round(s.scale * 100) + '%';
+}
+function mmZoom(n, a) {
+  const s = n?._mm;
+  if (!s) return;
+  if (a === 'full') {
+    const on = n.classList.toggle('mmfull'); s.fit = true;
+    n.querySelector('[data-a="full"]').textContent = on ? 'Thu nhỏ lại' : 'Toàn màn hình';
+  } else if (a === 'fit') s.fit = true;
+  else { s.fit = false; s.scale = a === 'one' ? 1 : Math.min(6, Math.max(0.1, s.scale * (a === 'in' ? 1.25 : 0.8))); }
+  mmApply(n);
+}
+const mmRefit = () => document.querySelectorAll('.mmd').forEach((n) => n._mm?.fit && mmApply(n));
+addEventListener('resize', mmRefit);
+document.addEventListener('wheel', (e) => { // Ctrl or Cmd with the wheel (a trackpad pinch too) zooms; the plain wheel still scrolls the page
+  if (!e.ctrlKey && !e.metaKey) return;
+  const n = e.target.closest?.('.mmd');
+  if (n?._mm) { e.preventDefault(); mmZoom(n, e.deltaY < 0 ? 'in' : 'out'); }
+}, { passive: false });
+document.addEventListener('pointerdown', (e) => { // drag a zoomed diagram to move around
+  const box = e.target.closest?.('.mmd .mmsvg');
+  if (!box || e.button !== 0 || box.scrollWidth <= box.clientWidth + 1 && box.scrollHeight <= box.clientHeight + 1) return;
+  const d = { x: e.clientX, y: e.clientY, l: box.scrollLeft, t: box.scrollTop };
+  box.setPointerCapture(e.pointerId); box.classList.add('grab');
+  const move = (ev) => { box.scrollLeft = d.l - (ev.clientX - d.x); box.scrollTop = d.t - (ev.clientY - d.y); };
+  const up = () => { box.classList.remove('grab'); box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', up); box.removeEventListener('pointercancel', up); };
+  box.addEventListener('pointermove', move); box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+});
+addEventListener('keydown', (e) => { // Esc leaves the full-screen diagram first, before it would close the dialog
+  const f = e.key === 'Escape' && document.querySelector('.mmd.mmfull');
+  if (f) { e.stopPropagation(); mmZoom(f, 'full'); }
+}, true);
+
 /* ---------- mermaid (bundled, loaded on first use) ---------- */
 let mermaidLoad;
 function loadMermaid() {
@@ -339,6 +387,7 @@ async function renderMermaid(root) {
       const { svg } = await mm.render(id, src);
       if (!n.isConnected) continue; // the dialog was closed while drawing
       n.innerHTML = `<div class="mmsvg">${svg}</div><details class="mmraw"><summary>Mã sơ đồ</summary><pre>${esc(src)}</pre></details>`;
+      mmSetup(n);
     } catch (e) {
       document.getElementById('d' + id)?.remove(); // mermaid leaves its error graphic behind
       if (n.isConnected) { n.classList.add('err'); n.insertAdjacentHTML('afterbegin', `<div class="mmerr">Không vẽ được sơ đồ: ${esc(String(e?.message || e).split('\n')[0].slice(0, 160))}</div>`); }
@@ -349,7 +398,7 @@ async function renderMermaid(root) {
 /* ---------- modal ---------- */
 function openModal(title, body, foot, wide) {
   const m = $('#modal');
-  m.innerHTML = `<div class="card ${wide ? 'wide' : ''}"><header><h3>${esc(title)}</h3><button class="btn ghost sm" data-act="close" aria-label="Đóng">Đóng</button></header><div class="mb">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}</div>`;
+  m.innerHTML = `<div class="card ${wide ? 'wide' : ''} ${wide === 'viewer' ? 'viewer' : ''}"><header><h3>${esc(title)}</h3><div class="hb">${wide === 'viewer' ? '<button class="btn ghost sm" data-act="cardFull" aria-pressed="false">Toàn màn hình</button>' : ''}<button class="btn ghost sm" data-act="close" aria-label="Đóng">Đóng</button></div></header><div class="mb">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}</div>`;
   m.classList.add('open');
   const f = m.querySelector('input[type=text],textarea'); if (f) f.focus();
 }
@@ -373,9 +422,9 @@ async function openExcalidraw(url, name, foot) {
     if (!r.ok) throw new Error('Không mở được tệp');
     if (Number(r.headers.get('content-length')) > 10e6) throw new Error('Tệp lớn hơn 10 MB nên không xem được ở đây. Hãy tải xuống.');
     out = window.ExcalidrawView.render(await r.text());
-  } catch (e) { return openModal(name, `<div class="viewer"><p class="hint">${esc(e.message)}</p></div>`, foot, true); }
+  } catch (e) { return openModal(name, `<div class="viewer"><p class="hint">${esc(e.message)}</p></div>`, foot, 'viewer'); }
   const notes = [out.skipped ? `${out.skipped} phần tử chưa được hỗ trợ nên bị bỏ qua` : '', out.truncated ? `chỉ hiện ${out.drawn} trên ${out.total} phần tử` : ''].filter(Boolean);
-  openModal(name, `<div class="viewer"><div class="xdw"></div><p class="hint" style="margin:8px 0 0">Bản xem chỉ đọc, nét vẽ gọn chứ không giống kiểu vẽ tay của Excalidraw. Cuộn chuột để phóng to, kéo để di chuyển, bấm đúp để vừa khung.${notes.length ? ' ' + esc(notes.join('; ')) + '.' : ''}</p></div>`, foot, true);
+  openModal(name, `<div class="viewer"><div class="xdw"></div><p class="hint" style="margin:8px 0 0">Bản xem chỉ đọc, nét vẽ gọn chứ không giống kiểu vẽ tay của Excalidraw. Cuộn chuột để phóng to, kéo để di chuyển, bấm đúp để vừa khung.${notes.length ? ' ' + esc(notes.join('; ')) + '.' : ''}</p></div>`, foot, 'viewer');
   window.ExcalidrawView.mount($('#modal .xdw'), out);
 }
 
@@ -384,16 +433,16 @@ async function openViewer(owner, kind, name) { return openViewerAt(fileUrl(owner
 async function openViewerAt(url, name) {
   const ext = (name.split('.').pop() || '').toLowerCase();
   const foot = `<a class="btn" href="${url}" target="_blank" rel="noopener">Mở tab mới</a><a class="btn" href="${url}" download="${esc(name)}">Tải xuống</a><button class="btn pri" data-act="close">Xong</button>`;
-  if (['html', 'htm'].includes(ext)) return openModal(name, `<div class="viewer"><p class="hint" style="margin:0">Trang HTML chạy trong khung cô lập, không truy cập được dữ liệu của MeoPaw.</p><iframe sandbox="allow-scripts" src="${url}" title="${esc(name)}"></iframe></div>`, foot, true);
-  if (ext === 'pdf') return openModal(name, `<div class="viewer"><iframe src="${url}" title="${esc(name)}"></iframe></div>`, foot, true);
-  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext)) return openModal(name, `<div class="viewer"><img src="${url}" alt="${esc(name)}"></div>`, foot, true);
+  if (['html', 'htm'].includes(ext)) return openModal(name, `<div class="viewer"><p class="hint" style="margin:0">Trang HTML chạy trong khung cô lập, không truy cập được dữ liệu của MeoPaw.</p><iframe sandbox="allow-scripts" src="${url}" title="${esc(name)}"></iframe></div>`, foot, 'viewer');
+  if (ext === 'pdf') return openModal(name, `<div class="viewer"><iframe src="${url}" title="${esc(name)}"></iframe></div>`, foot, 'viewer');
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext)) return openModal(name, `<div class="viewer"><img src="${url}" alt="${esc(name)}"></div>`, foot, 'viewer');
   if (ext === 'excalidraw') return openExcalidraw(url, name, foot);
   try {
     const r = await fetch(url);
     if (!r.ok) throw new Error('Không mở được tệp');
     const text = (await r.text()).slice(0, 400000);
-    if (ext === 'md') { openModal(name, `<div class="viewer"><div class="md">${md(text, { rich: true })}</div></div>`, `<button class="btn" data-act="rawToggle" data-a="${encodeURIComponent(text)}">Xem dạng thô</button>${foot}`, true); renderMermaid($('#modal .md')); }
-    else openModal(name, `<div class="viewer"><pre class="code" style="white-space:pre-wrap">${esc(text)}</pre></div>`, foot, true);
+    if (ext === 'md') { openModal(name, `<div class="viewer"><div class="md">${md(text, { rich: true })}</div></div>`, `<button class="btn" data-act="rawToggle" data-a="${encodeURIComponent(text)}">Xem dạng thô</button>${foot}`, 'viewer'); renderMermaid($('#modal .md')); }
+    else openModal(name, `<div class="viewer"><pre class="code" style="white-space:pre-wrap">${esc(text)}</pre></div>`, foot, 'viewer');
   } catch (e) { toast(e.message); }
 }
 
@@ -507,6 +556,8 @@ const acts = {
     try { const a = await api('POST', '/api/agents', body); closeModal(); await loadState(); await openRoom(a.name); toast(`Đã tạo @${a.name}`); } catch (e) { $('#naErr').textContent = e.message; }
   },
   close: () => closeModal(),
+  cardFull: (_, el) => { const c = el.closest('.card'), on = c.classList.toggle('full'); el.textContent = on ? 'Thu nhỏ lại' : 'Toàn màn hình'; el.setAttribute('aria-pressed', String(on)); mmRefit(); },
+  mmZ: (a, el) => mmZoom(el.closest('.mmd'), a),
   skSel: (a) => { ui.skill = a; renderSkList(); renderSkEd(); },
   skNew: () => { ui.skill = '__new'; renderSkList(); renderSkEd(); $('#skName').focus(); },
   skImport: () => $('#skFile').click(),

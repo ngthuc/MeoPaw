@@ -184,6 +184,13 @@ input:disabled{background:var(--panel2);color:var(--mute)}
 #modal.open{display:flex}
 #modal .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;width:min(640px,100%);max-height:calc(100% - 32px);display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.35)}
 #modal .card.wide{width:min(820px,100%)}
+#modal .card.viewer{width:min(1180px,100%)}
+#modal .card.viewer.full{width:100%;height:calc(100% - 32px);max-height:none}
+#modal .card.full .mb{flex:1;align-content:start}
+#modal .card.full .viewer iframe{height:calc(100vh - 230px)}
+#modal .card.full .viewer .md{max-height:none}
+#modal .card.full .xdw{height:calc(100vh - 270px)}
+#modal header .hb{display:flex;gap:6px}
 #modal header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
 #modal header h3{margin:0;font-size:15px}
 #modal .mb{padding:16px 18px;overflow:auto;display:grid;gap:12px}
@@ -237,7 +244,7 @@ input:disabled{background:var(--panel2);color:var(--mute)}
 .viewer{display:grid;gap:10px}
 .viewer iframe{width:100%;height:68vh;border:1px solid var(--line);border-radius:8px;background:#fff}
 .viewer img{max-width:100%;border-radius:8px}
-.viewer .md{border:1px solid var(--line);border-radius:8px;padding:6px 16px;background:var(--panel2);max-height:68vh;overflow:auto}
+.viewer .md{border:1px solid var(--line);border-radius:8px;padding:6px 16px;background:var(--panel2);max-height:72vh;overflow:auto}
 .viewer .md table,.msg .rep table,.ln.ag table{border-collapse:collapse;display:block;overflow-x:auto}
 .viewer .md th,.viewer .md td,.ln.ag th,.ln.ag td{border:1px solid var(--line);padding:3px 8px}
 .viewer .md h1,.viewer .md h2,.viewer .md h3,.viewer .md h4{margin:14px 0 6px}
@@ -392,8 +399,13 @@ a:hover{filter:brightness(1.15)}
 /* mermaid diagrams in the Markdown viewer */
 .md .mmd{margin:10px 0;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:10px;overflow:auto}
 .md .mmd .mmsrc{margin:0;border:0;background:transparent;white-space:pre;font-size:12px;color:var(--mute)}
-.md .mmd .mmsvg{overflow:auto;text-align:center}
-.md .mmd .mmsvg svg{max-width:100%;height:auto}
+.md .mmd .mmsvg{overflow:auto;text-align:center;max-height:62vh;cursor:grab}
+.md .mmd .mmsvg.grab{cursor:grabbing;user-select:none}
+.md .mmd .mmsvg svg{max-width:none;height:auto}
+.md .mmd .mmtools{display:flex;gap:4px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-bottom:6px}
+.md .mmd .mmpct{min-width:44px;text-align:center;font-size:12px;color:var(--mute)}
+.md .mmd.mmfull{position:fixed;inset:10px;z-index:80;margin:0;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.md .mmd.mmfull .mmsvg{flex:1;max-height:none}
 .md .mmd .mmraw{margin-top:8px;font-size:12px}
 .md .mmd .mmraw summary{cursor:pointer;color:var(--mute)}
 .md .mmd .mmraw pre{margin:6px 0 0;white-space:pre-wrap}
