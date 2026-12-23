@@ -134,6 +134,6 @@ test('the viewer dialog has no footer buttons; extra actions sit in the header a
     assert.ok(fn.includes('Mở trang riêng') && fn.includes('data-act="shareFile"'));
     assert.ok(fn.includes('Xem dạng thô'));
     // files that are not in uploads or outputs (shown by an agent) have no own page, so no button is offered
-    assert.ok(app.includes("['uploads', 'outputs'].includes(kind) ?"));
+    assert.ok(app.includes("['uploads', 'outputs'].includes(kind) && !String(owner).startsWith('ext:') ?"));   // no own page for files sent to a terminal session
   } finally { await t.cleanup(); }
 });

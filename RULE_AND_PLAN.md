@@ -146,6 +146,7 @@ Nếu hook đang trỏ tới một cổng khác (ví dụ trước đây bạn c
 ├── skills/<tên>/SKILL.md kho skill
 ├── agents/<tên>/uploads  tệp bạn tải lên
 ├── agents/<tên>/outputs  artifacts agent tạo ra
+├── session-uploads/<mã phiên>  tệp bạn gửi cho một phiên `claude` ở terminal
 ├── hook-token            mã riêng cho hook của Claude Code (quyền 600)
 ├── hook-relay.mjs        đoạn relay mà các hook chạy (do `hooks install` chép vào)
 └── group/                tệp và artifacts của phòng nhóm
@@ -155,7 +156,8 @@ Nếu hook đang trỏ tới một cổng khác (ví dụ trước đây bạn c
 - Trong phòng của agent: dán ảnh bằng Ctrl+V (ảnh chụp màn hình hoặc ảnh sao chép), kéo thả tệp vào khung chat, hoặc bấm nút kẹp giấy. Tệp được tải lên thư mục `uploads` của agent ngay, hiện thành ô nhỏ phía trên khung nhập (có nút × để bỏ) và đi kèm tin nhắn tiếp theo. Có thể gửi tin chỉ có ảnh. Tối đa 8 tệp mỗi tin.
 - Ảnh dán vào có tên `anh-dan-<ngày>-<giờ>.png` (thêm `-2`, `-3` nếu trùng) nên không ghi đè ảnh trước. Văn bản đi kèm trong clipboard thì dán như văn bản.
 - Agent nhận đường dẫn thật của tệp trong tin và đọc bằng công cụ Read (Read hiển thị được ảnh). MeoPaw chỉ nhận tên tệp có trong thư mục `uploads` của đúng phòng đó, không nhận đường dẫn tùy ý.
-- Phòng tổng hợp và phiên `claude` ở terminal không nhận tệp đính kèm; với phiên ở terminal hãy nhắn đường dẫn tệp.
+- Phòng tổng hợp không nhận tệp đính kèm.
+- Phòng của một phiên `claude` ở terminal cũng nhận ảnh dán và tệp đính kèm theo cách trên. Tệp nằm ở `session-uploads/<mã phiên>` trong thư mục dữ liệu, và tin gửi cho phiên kèm đường dẫn tệp để phiên đọc bằng công cụ Read (phiên có thể hỏi quyền đọc tệp ngoài thư mục làm việc ngay trên terminal đó). Trong khung chat của MeoPaw tin chỉ hiện ảnh nhỏ, không hiện đường dẫn. Tệp loại này không có trang chia sẻ riêng.
 
 
 Tất cả là tệp thường, bạn có thể xem, sao lưu hoặc xóa trực tiếp. Sự kiện hook, hội thoại cầu nối và nội dung terminal chỉ nằm trong bộ nhớ, không ghi ra đĩa. Phiên hội thoại của Claude do Claude Code lưu theo cách mặc định của nó.

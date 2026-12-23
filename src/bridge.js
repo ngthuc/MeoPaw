@@ -42,17 +42,20 @@ export class Bridge {
     return m;
   }
 
-  async send(target, text) {
+  async send(target, text, files = []) {
     text = String(text || '').trim();
-    if (!text) throw new Error('Tin nhắn trống');
+    if (!text && !files.length) throw new Error('Tin nhắn trống');
     if (text.length > MAX_TEXT) throw new Error(`Tin nhắn quá dài (tối đa ${MAX_TEXT} ký tự)`);
+    // the receiving session reads the files itself (its Read tool shows images), so it gets their real paths
+    const shown = text;
+    if (files.length) text = `${text || 'Xem tệp đính kèm.'}\n\n[Tệp đính kèm trên máy này, đọc bằng công cụ Read:\n${files.map((f) => `- ${f.path}`).join('\n')}]`;
     if (!target?.canMessage) throw new Error('Phiên này không nhận được tin nhắn (có thể đang chạy ở chế độ bare hoặc bản Claude Code quá cũ)');
     const recent = (this.sent.get(target.sessionId) || []).filter((t) => t > now() - 3600e3);
     if (recent.length >= MAX_SENDS_PER_HOUR) throw new Error('Đã gửi quá nhiều tin tới phiên này trong một giờ. Thử lại sau.');
     recent.push(now()); this.sent.set(target.sessionId, recent);
 
     if (!this.threads.has(target.sessionId)) this.threads.set(target.sessionId, { name: target.name, msgs: [] });
-    this._post(target.sessionId, { role: 'user', text });
+    this._post(target.sessionId, { role: 'user', text: shown, ...(files.length ? { attach: files.map(({ name, size, image }) => ({ name, size, image })) } : {}) });
     const b = await this._bridge(target);
     b.forwards = 0;
     b.push(text);

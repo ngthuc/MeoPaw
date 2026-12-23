@@ -124,10 +124,16 @@ export async function createApp(opts) {
    * Files the user attached to a message must already be in the room's uploads folder (the page uploads them first).
    * Only names that really are files there are accepted, so a message cannot point the agent at any other path.
    */
-  function attachments(room, names) {
+  /** Files sent to a claude session in a terminal wait here until that session reads them. */
+  const sessionFilesDir = (id) => path.join(opts.dataDir, 'session-uploads', id);
+
+  function attachments(room, names) { return attachmentsIn(store.uploadsDir(room), names); }
+
+  /** Files that a message may carry: real files directly inside `dir`, by name. */
+  function attachmentsIn(dir, names) {
     if (names === undefined || names === null) return [];
     if (!Array.isArray(names) || names.length > MAX_ATTACH) throw new HttpError(400, `Đính kèm tối đa ${MAX_ATTACH} tệp mỗi tin`);
-    const dir = store.uploadsDir(room), out = [], seen = new Set();
+    const out = [], seen = new Set();
     for (const n of names) {
       if (typeof n !== 'string' || safeFileName(n) !== n || seen.has(n)) throw new HttpError(400, 'Tên tệp đính kèm không hợp lệ');
       seen.add(n);
@@ -161,11 +167,16 @@ export async function createApp(opts) {
   /** One conversation for a claude session outside MeoPaw: what its saved transcript holds, plus what MeoPaw sent that is not in it yet. */
   async function sessionChat(id) {
     // what MeoPaw itself sent arrives in the transcript as a message from "MeoPaw": show it as the user's own line
-    const saved = (await local.transcript(id, { limit: 80 }).catch(() => [])).map((m) => (m.role === 'peer' && m.who === 'MeoPaw' ? { ...m, role: 'user', who: undefined } : m));
+    const thread = bridge.thread(id);
+    // a message with files is kept from the thread (it has the thumbnails); its copy in the transcript carries the file paths and is dropped
+    const withFiles = thread.filter((m) => m.role === 'user' && m.attach?.length);
+    const isCopy = (t) => t.includes('[Tệp đính kèm trên máy này') && withFiles.some((m) => t.startsWith((m.text || 'Xem tệp đính kèm.').slice(0, 60)));
+    const saved = (await local.transcript(id, { limit: 80 }).catch(() => [])).map((m) => (m.role === 'peer' && m.who === 'MeoPaw' ? { ...m, role: 'user', who: undefined } : m))
+      .filter((m) => !(m.role === 'user' && isCopy(m.text)));
     const seen = saved.map((m) => m.text);
-    const extra = bridge.thread(id).filter((m) => m.role !== 'user' || !seen.some((t) => t.includes(m.text.slice(0, 60))));
+    const extra = thread.filter((m) => m.role !== 'user' || m.attach?.length || !seen.some((t) => t.includes(m.text.slice(0, 60))));
     return [...saved.map((m) => ({ role: m.role === 'assistant' ? 'agent' : m.role, who: m.who, text: m.text })),
-      ...extra.map((m) => ({ role: m.role === 'user' ? 'user' : m.role === 'peer' ? 'agent' : 'sys', ts: m.ts, text: m.text, bridge: true }))];
+      ...extra.map((m) => ({ role: m.role === 'user' ? 'user' : m.role === 'peer' ? 'agent' : 'sys', ts: m.ts, text: m.text, bridge: true, ...(m.attach?.length ? { attach: m.attach } : {}), ...(m.error ? { error: true } : {}) }))];
   }
 
   /** @name in the group room can also be a claude session that is running outside MeoPaw */
@@ -244,17 +255,22 @@ export async function createApp(opts) {
 
   function upload(req, res, room, rawName, quiet = false) {
     if (!roomOk(room)) throw new HttpError(404, 'Không có phòng này');
+    return saveUpload(req, res, store.uploadsDir(room), rawName, (name) => { if (!quiet) store.post(room, { role: 'sys', text: `Đã tải lên: ${name}` }); store.emit('event', { t: 'files', room }); });
+  }
+
+  /** Streams the request body into `dir/<name>` (at most MAX_UPLOAD) and answers with the stored name and size. */
+  function saveUpload(req, res, dir, rawName, done) {
     const name = safeFileName(rawName || 'file');
     const len = Number(req.headers['content-length'] || 0);
     if (len > MAX_UPLOAD) throw new HttpError(413, 'Tệp quá lớn (tối đa 100 MB)');
-    const dir = store.uploadsDir(room);
+    fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, name);
     if (!within(dir, file)) throw new HttpError(400, 'Tên tệp không hợp lệ');
     let n = 0, failed = false;
     const out = fs.createWriteStream(file);
     req.on('data', (c) => { n += c.length; if (n > MAX_UPLOAD && !failed) { failed = true; out.destroy(); fs.rmSync(file, { force: true }); send(res, 413, { error: 'Tệp quá lớn (tối đa 100 MB)' }); req.destroy(); } });
     req.pipe(out);
-    out.on('finish', () => { if (failed) return; if (!quiet) store.post(room, { role: 'sys', text: `Đã tải lên: ${name}` }); store.emit('event', { t: 'files', room }); send(res, 200, { name, size: n }); });
+    out.on('finish', () => { if (failed) return; done(name); send(res, 200, { name, size: n }); });
     out.on('error', () => { if (!failed) send(res, 500, { error: 'Không ghi được tệp' }); });
   }
 
@@ -402,6 +418,21 @@ export async function createApp(opts) {
     if (m === 'GET' && p === '/api/local/past') return send(res, 200, await local.past({ limit: Math.min(Number(url.searchParams.get('limit') || 30), 100) }).catch(() => []));
     if ((g = p.match(/^\/api\/local\/transcript\/([0-9a-f-]{36})$/)) && m === 'GET') return send(res, 200, await local.transcript(g[1]).catch(() => []));
     if ((g = p.match(/^\/api\/local\/sessions\/([0-9a-f-]{36})\/chat$/)) && m === 'GET') return send(res, 200, await sessionChat(g[1]));
+    if ((g = p.match(/^\/api\/local\/sessions\/([0-9a-f-]{36})\/(upload|file)(?:\/(.+))?$/))) {
+      const [, id, kind, rest] = g;
+      if (!isSessionId(id)) throw new HttpError(400, 'Mã phiên không hợp lệ');
+      if (m === 'POST' && kind === 'upload' && !rest) {
+        const target = local.live().find((x) => x.sessionId === id);
+        if (!target || target.own) throw new HttpError(404, 'Phiên này không nhận tệp đính kèm');
+        return saveUpload(req, res, sessionFilesDir(id), url.searchParams.get('name'), () => {});
+      }
+      if (m === 'GET' && kind === 'file' && rest) {
+        const name = decodeURIComponent(rest), dir = sessionFilesDir(id), file = path.join(dir, name);
+        if (!name || path.basename(name) !== name || name.includes('\0') || !within(dir, file)) throw new HttpError(400, 'Tên tệp không hợp lệ');
+        return serveFile(req, res, file, name);
+      }
+      throw new HttpError(404, 'Không tìm thấy');
+    }
     if ((g = p.match(/^\/api\/local\/sessions\/([0-9a-f-]{36})(?:\/(send|approvals))?$/))) {
       const [, id, act] = g;
       if (!isSessionId(id)) throw new HttpError(400, 'Mã phiên không hợp lệ');
@@ -411,7 +442,9 @@ export async function createApp(opts) {
         if (!target) throw new HttpError(404, 'Phiên này không còn chạy');
         if (target.own) throw new HttpError(400, 'Đây là phiên của agent trong MeoPaw. Hãy nhắn qua phòng chat của agent.');
         const b = await readJson(req);
-        try { await bridge.send(target, b.text); } catch (e) { throw new HttpError(400, e.message); }
+        const files = attachmentsIn(sessionFilesDir(id), b.files);
+        if (!String(b.text || '').trim() && !files.length) throw new HttpError(400, 'Tin nhắn trống');
+        try { await bridge.send(target, b.text, files); } catch (e) { throw new HttpError(400, e.message); }
         return send(res, 202, { ok: true });
       }
       if (m === 'POST' && act === 'approvals') {

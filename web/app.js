@@ -34,7 +34,9 @@ const isExt = () => String(ui.room).startsWith('ext:');
 const extId = () => ui.room.slice(4);
 const extLive = () => (typeof L === 'undefined' ? null : L.live.find((x) => x.sessionId === extId())) || null;
 const clip = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
-const fileUrl = (owner, kind, name) => `/api/file/${encodeURIComponent(owner)}/${kind}/${encodeURIComponent(name)}`;
+const fileUrl = (owner, kind, name) => (String(owner).startsWith('ext:')
+  ? `/api/local/sessions/${owner.slice(4)}/file/${encodeURIComponent(name)}`      // a file sent to a claude session in a terminal
+  : `/api/file/${encodeURIComponent(owner)}/${kind}/${encodeURIComponent(name)}`);
 
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 2600); }
 
@@ -201,7 +203,7 @@ function renderComp() {
   if (isExt()) {
     const x = extLive();
     $('#comp').classList.add('term-in'); $('#pr').textContent = '❯';
-    $('#in').placeholder = x ? `Nhắn tới ${x.name} · qua cầu nối, phiên trả lời khi rảnh` : 'Phiên này không còn chạy';
+    $('#in').placeholder = x ? `Nhắn tới ${x.name} · qua cầu nối, phiên trả lời khi rảnh · dán ảnh bằng Ctrl+V` : 'Phiên này không còn chạy';
     $('#in').disabled = !x || !x.canMessage;
     $('#stop').style.display = 'none';
     $('#chips').innerHTML = '';
@@ -322,7 +324,7 @@ function fileCardHTML(m, room) {
 
 async function openViewer(owner, kind, name, opts = {}) {
   /* a file in uploads or outputs can also open on its own page (the share page) */
-  return openViewerAt(fileUrl(owner, kind, name), name, { ...opts, page: ['uploads', 'outputs'].includes(kind) ? `${owner}|${kind}|${encodeURIComponent(name)}` : '' });
+  return openViewerAt(fileUrl(owner, kind, name), name, { ...opts, page: ['uploads', 'outputs'].includes(kind) && !String(owner).startsWith('ext:') ? `${owner}|${kind}|${encodeURIComponent(name)}` : '' });
 }
 
 /* opts.full opens it at full screen straight away */
@@ -406,7 +408,7 @@ const attached = new Map();   // room -> [{ name, size, image, busy }]
 let fileMode = 'files';      // what the hidden file picker is for: 'msg' (attach) or 'files' (the room's upload list)
 const isImg = (n) => /\.(png|jpe?g|gif|webp)$/i.test(n);
 const attList = (room = ui.room) => attached.get(room) || [];
-const canAttach = () => !isExt() && !isGroup();
+const canAttach = () => !isGroup();
 function attachedHTML(m, room) {
   if (!m.attach?.length) return '';
   return `<div class="ln atts">${m.attach.map((f) => `<button type="button" class="att ${f.image ? 'img' : 'file'}" data-act="viewFile" data-a="${esc(room)}|uploads|${encodeURIComponent(f.name)}" title="${esc(f.name)}">${f.image ? `<img src="${fileUrl(room, 'uploads', f.name)}" alt="${esc(f.name)}" loading="lazy">` : `<span class="fn">${esc(f.name)}</span>`}</button>`).join('')}</div>`;
@@ -429,14 +431,14 @@ function attachName(f, taken) {
   return name;
 }
 async function attach(list) {
-  if (!canAttach()) return toast(isExt() ? 'Phiên claude ở terminal không nhận tệp đính kèm. Hãy nhắn đường dẫn tệp cho phiên.' : 'Phòng tổng hợp không nhận tệp đính kèm. Hãy vào phòng của agent để gửi ảnh.');
+  if (!canAttach()) return toast('Phòng tổng hợp không nhận tệp đính kèm. Hãy vào phòng của agent hoặc của một phiên để gửi ảnh.');
   const room = ui.room, cur = attached.get(room) || (attached.set(room, []), attached.get(room));
   for (const f of [...list]) {
     if (cur.length >= 8) { toast('Mỗi tin đính kèm tối đa 8 tệp'); break; }
     const name = attachName(f, new Set(cur.map((x) => x.name))), item = { name, size: f.size, image: isImg(name), busy: true };
     cur.push(item); if (ui.room === room) renderAtts();
     try {
-      const r = await fetch(`/api/upload/${room}?quiet=1&name=${encodeURIComponent(name)}`, { method: 'POST', body: f });   // quiet: the message itself shows the file
+      const r = await fetch(room.startsWith('ext:') ? `/api/local/sessions/${room.slice(4)}/upload?name=${encodeURIComponent(name)}` : `/api/upload/${room}?quiet=1&name=${encodeURIComponent(name)}`, { method: 'POST', body: f });   // quiet: the message itself shows the file
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Không tải lên được ${name}`);
       item.busy = false;
     } catch (e) { cur.splice(cur.indexOf(item), 1); toast(e.message); }
@@ -573,7 +575,7 @@ async function send() {
   if (!text && !list.length) return;
   const files = list.map((f) => f.name);
   el.value = ''; autosize(); hideCmds(); renderLog.force = true;
-  const r = await act(() => (isExt() ? api('POST', `/api/local/sessions/${extId()}/send`, { text }) : api('POST', `/api/rooms/${room}/send`, files.length ? { text, files } : { text })));
+  const r = await act(() => (isExt() ? api('POST', `/api/local/sessions/${extId()}/send`, files.length ? { text, files } : { text }) : api('POST', `/api/rooms/${room}/send`, files.length ? { text, files } : { text })));
   if (!r) { el.value = text; autosize(); return; }
   if (files.length) { attached.set(room, attList(room).filter((f) => !files.includes(f.name))); if (ui.room === room) renderAtts(); }
 }
