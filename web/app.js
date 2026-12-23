@@ -365,6 +365,20 @@ function fileCardHTML(m, room) {
   }).join('');
 }
 
+/* Excalidraw drawings: read-only SVG with zoom and pan (web/excalidraw.js) */
+async function openExcalidraw(url, name, foot) {
+  let out;
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('Không mở được tệp');
+    if (Number(r.headers.get('content-length')) > 10e6) throw new Error('Tệp lớn hơn 10 MB nên không xem được ở đây. Hãy tải xuống.');
+    out = window.ExcalidrawView.render(await r.text());
+  } catch (e) { return openModal(name, `<div class="viewer"><p class="hint">${esc(e.message)}</p></div>`, foot, true); }
+  const notes = [out.skipped ? `${out.skipped} phần tử chưa được hỗ trợ nên bị bỏ qua` : '', out.truncated ? `chỉ hiện ${out.drawn} trên ${out.total} phần tử` : ''].filter(Boolean);
+  openModal(name, `<div class="viewer"><div class="xdw"></div><p class="hint" style="margin:8px 0 0">Bản xem chỉ đọc, nét vẽ gọn chứ không giống kiểu vẽ tay của Excalidraw. Cuộn chuột để phóng to, kéo để di chuyển, bấm đúp để vừa khung.${notes.length ? ' ' + esc(notes.join('; ')) + '.' : ''}</p></div>`, foot, true);
+  window.ExcalidrawView.mount($('#modal .xdw'), out);
+}
+
 async function openViewer(owner, kind, name) { return openViewerAt(fileUrl(owner, kind, name), name); }
 
 async function openViewerAt(url, name) {
@@ -373,6 +387,7 @@ async function openViewerAt(url, name) {
   if (['html', 'htm'].includes(ext)) return openModal(name, `<div class="viewer"><p class="hint" style="margin:0">Trang HTML chạy trong khung cô lập, không truy cập được dữ liệu của MeoPaw.</p><iframe sandbox="allow-scripts" src="${url}" title="${esc(name)}"></iframe></div>`, foot, true);
   if (ext === 'pdf') return openModal(name, `<div class="viewer"><iframe src="${url}" title="${esc(name)}"></iframe></div>`, foot, true);
   if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext)) return openModal(name, `<div class="viewer"><img src="${url}" alt="${esc(name)}"></div>`, foot, true);
+  if (ext === 'excalidraw') return openExcalidraw(url, name, foot);
   try {
     const r = await fetch(url);
     if (!r.ok) throw new Error('Không mở được tệp');

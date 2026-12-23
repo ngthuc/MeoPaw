@@ -53,7 +53,7 @@ npx @ngthuc/meopaw@latest --mock
 - **Kho skill:** mỗi skill là một thư mục `SKILL.md`. Tạo, sửa, xóa, nhập từ tệp `.md`, gán cho từng agent. MeoPaw đóng gói skill của agent thành một plugin cục bộ, không ghi gì vào thư mục dự án của bạn.
 - **MCP cho Claude gọi ngược lại:** mỗi agent có sẵn server `meopaw` với các công cụ `post_message`, `list_agents`, `create_task`, `list_tasks`, `read_task_result`, `show_file`. Nhờ vậy một agent "orchestrator" có thể tự phân rã việc và giao cho agent khác.
 - **Panel của mỗi phòng:** tệp tải lên, thư mục được truy cập (đọc hoặc ghi), artifacts, cấu hình agent.
-- **Trình xem:** Markdown, HTML (chạy trong khung cô lập), PDF, ảnh, văn bản.
+- **Trình xem:** Markdown, HTML (chạy trong khung cô lập), PDF, ảnh, văn bản. Tệp `.excalidraw` được vẽ thành SVG chỉ đọc bằng mã tự viết `web/excalidraw.js`, không dùng thư viện và không gọi mạng, có phóng to bằng cuộn chuột, kéo để di chuyển, bấm đúp để vừa khung. Hỗ trợ hình chữ nhật, thoi, elip, đường, mũi tên (kèm đầu mũi tên), nét vẽ tay, chữ, ảnh và khung. Nét vẽ gọn chứ không giống kiểu vẽ tay của Excalidraw, phần tử loại khác bị bỏ qua và được báo số lượng.
 - **Mở tệp trong trình xem (`show_file`):** agent gọi công cụ này với đường dẫn một tệp để người dùng xem ngay trong MeoPaw, không cần mở ứng dụng ngoài. Tệp có thể nằm ở bất kỳ thư mục nào agent được cấp (không bắt buộc nằm trong `outputs`). Phòng chat hiện một thẻ có tên, kích thước, thư mục và nút Mở. Đường dẫn được kiểm tra thật (theo cả symlink) lúc agent gọi và lúc bạn bấm mở, nên tệp ngoài các thư mục được cấp bị từ chối. Thẻ chỉ mở được đúng tệp mà agent đã chọn.
 - **Giao diện:** ba chế độ màu Hệ thống (theo hệ điều hành), Tối và Sáng ở cuối thanh bên. Thanh bên, bảng phụ bên phải, danh sách phiên và danh sách skill đều có nút thu gọn. Lựa chọn lưu trong `localStorage` của trình duyệt (khóa `meopaw.ui`), không gửi đi đâu. Luồng hoạt động (hook) của phiên đang chọn hiện ở bảng phụ bên phải của mục Claude Code trên máy; màn hình hẹp mở bằng nút Hoạt động. Màu của terminal nhúng đổi theo chế độ màu.
 - **Claude Code trên máy:** xem phiên và task của `claude` đang chạy, nhắn tin, hook, terminal. Chi tiết ở mục [Làm việc với Claude Code đang chạy trên máy](#làm-việc-với-claude-code-đang-chạy-trên-máy).
@@ -136,7 +136,7 @@ Nếu biến `ANTHROPIC_API_KEY` được đặt, yêu cầu có thể bị tín
 
 ## Chưa có
 
-- Trình xem Excalidraw (hiện mở được tệp `.excalidraw` dưới dạng văn bản).
+- Chỉnh sửa bản vẽ Excalidraw ngay trong MeoPaw (hiện chỉ xem).
 - Chạy agent trong container hoặc sandbox riêng.
 - Máy chủ MCP qua HTTP cho Claude Code chạy ngoài MeoPaw.
 - Điều khiển terminal `claude` đã mở sẵn ở nơi khác (Claude Code không có API cho việc này; xem mục nhắn tin và hook).
