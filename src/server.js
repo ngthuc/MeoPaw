@@ -156,7 +156,7 @@ export async function createApp(opts) {
     const k = Buffer.from(String(url.searchParams.get('k') || '')), want = Buffer.from(shareKey(g[1], g[2], name));
     return k.length === want.length && crypto.timingSafeEqual(k, want);
   };
-  const SHARE_ASSETS = new Set(['/share.html', '/style.css', '/theme.js', '/excalidraw.js', '/viewer.js', '/share.js', '/vendor/mermaid.min.js']); // no secrets in these
+  const SHARE_ASSETS = new Set(['/share.html', '/style.css', '/theme.js', '/excalidraw.js', '/viewer.js', '/share.js', '/logo-64.png', '/logo-192.png', '/vendor/mermaid.min.js']); // no secrets in these
   const authed = (req) => tokEq(cookieOf(req)[COOKIE]) || tokEq((req.headers.authorization || '').replace(/^Bearer /, ''));
   const hostOk = (req) => allowedHosts().has(String(req.headers.host || '').toLowerCase());
   const originOk = (req, strict) => {

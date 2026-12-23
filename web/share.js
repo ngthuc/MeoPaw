@@ -23,6 +23,7 @@ function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('s
     main.innerHTML = v.html;
     v.mount?.(main);
   } catch (e) { main.innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
+  loading.stop();
 
   let armed = 0;
   $('#del').addEventListener('click', async (ev) => {

@@ -3,6 +3,21 @@
    Markdown with Mermaid diagrams, and the body for each kind of file. No requests leave this machine. */
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* The overlay with the blinking paw. Each page ships it visible (so the first paint already has it) and calls
+   loading.stop() once it is ready. Later loads show it only if they take longer than 150 ms, and then keep it
+   for at least 350 ms so it does not flash. */
+const loading = {
+  n: 1, shown: true, since: Date.now(), timer: 0,
+  show(on) { this.shown = on; if (on) this.since = Date.now(); document.getElementById('loading')?.classList.toggle('on', on); },
+  start() { if (this.n++ > 0) return; clearTimeout(this.timer); this.timer = setTimeout(() => this.show(true), 150); },
+  stop() {
+    if (--this.n > 0) return;
+    this.n = 0; clearTimeout(this.timer);
+    if (this.shown) setTimeout(() => { if (this.n === 0) this.show(false); }, Math.max(0, 350 - (Date.now() - this.since)));
+  },
+};
+const withLoading = async (fn) => { loading.start(); try { return await fn(); } finally { loading.stop(); } };
 const note = (t) => (typeof toast === 'function' ? toast(t) : console.warn(t));
 
 /* Turns bare http(s) addresses into links that open in a new tab. Works on text that is already
