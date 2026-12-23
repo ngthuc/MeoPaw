@@ -35,7 +35,7 @@ MeoPaw mở một server local, in ra địa chỉ có token rồi mở giao di�
 - **Kho skill:** tạo, sửa, nhập skill dạng `SKILL.md` và gán cho từng agent.
 - **MCP tích hợp sẵn:** agent gọi ngược lại MeoPaw để đăng tin, xem agent khác và tạo task.
 - **Panel mỗi phòng:** tệp tải lên, thư mục được truy cập, artifacts, cấu hình agent.
-- **Trình xem:** Markdown, HTML (khung cô lập), PDF, ảnh, văn bản.
+- **Trình xem:** Markdown (kèm sơ đồ Mermaid như sequence, flowchart, liên kết `#mục` trong tài liệu), HTML (khung cô lập), PDF, ảnh, văn bản.
 - **Giao diện:** chọn Hệ thống, Tối hoặc Sáng (nhớ lựa chọn trong trình duyệt), thanh bên, bảng phụ và danh sách phiên đều thu gọn được. Hoạt động trực tiếp của phiên `claude` nằm ở bảng phụ bên phải.
 - **Claude Code trên máy:** liệt kê các phiên `claude` đang chạy cùng task của chúng, nhắn tin cho phiên đó, xem hoạt động trực tiếp qua hook và duyệt quyền từ web, hoặc mở terminal `claude` ngay trong MeoPaw.
 

@@ -389,6 +389,15 @@ a:hover{filter:brightness(1.15)}
 @media (max-width:1100px){.pcol{display:none}}
 @media (max-width:760px){.colside,.colbar .colb{display:none}.sideprefs .seg{margin-bottom:0}}
 
+/* mermaid diagrams in the Markdown viewer */
+.md .mmd{margin:10px 0;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:10px;overflow:auto}
+.md .mmd .mmsrc{margin:0;border:0;background:transparent;white-space:pre;font-size:12px;color:var(--mute)}
+.md .mmd .mmsvg{overflow:auto;text-align:center}
+.md .mmd .mmsvg svg{max-width:100%;height:auto}
+.md .mmd .mmraw{margin-top:8px;font-size:12px}
+.md .mmd .mmraw summary{cursor:pointer;color:var(--mute)}
+.md .mmd .mmraw pre{margin:6px 0 0;white-space:pre-wrap}
+.md .mmd .mmerr{color:var(--bad,#c0392b);font-size:13px;margin-bottom:6px}
 /* file cards from show_file */
 .fl{display:flex;align-items:center;gap:12px;justify-content:space-between;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;background:var(--panel);padding:8px 12px;margin:6px 0;max-width:640px}
 .fl .fi{display:grid;gap:1px;min-width:0}
