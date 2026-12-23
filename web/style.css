@@ -398,3 +398,9 @@ a:hover{filter:brightness(1.15)}
 .md .mmd .mmraw summary{cursor:pointer;color:var(--mute)}
 .md .mmd .mmraw pre{margin:6px 0 0;white-space:pre-wrap}
 .md .mmd .mmerr{color:var(--bad,#c0392b);font-size:13px;margin-bottom:6px}
+/* file cards from show_file */
+.fl{display:flex;align-items:center;gap:12px;justify-content:space-between;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;background:var(--panel);padding:8px 12px;margin:6px 0;max-width:640px}
+.fl .fi{display:grid;gap:1px;min-width:0}
+.fl .fn{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fl .mt{font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fl .fa{display:flex;gap:6px;flex:none}

@@ -13,6 +13,8 @@ import { LocalClaude, defaultClaudeDir, isSessionId } from './claude-local.js';
 import { Bridge, mockEngine, sdkEngine } from './bridge.js';
 import { HookHub, HOOK_PATH, HOOK_HEADER, loadHookToken, hooksInstalled } from './hooks.js';
 import { Terminals } from './pty.js';
+import { rootsFor } from './agent-real.js';
+import { resolveShown, ShowError } from './showfile.js';
 import { MIME, expandHome, isAgentName, isSkillName, safeFileName, within, listDir, clip, now, nid } from './util.js';
 
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
@@ -260,6 +262,19 @@ export async function createApp(opts) {
       if (m === 'POST' && act === 'stop') return send(res, 200, { stopped: room !== 'group' && runner.stop(room) });
     }
 
+    if (m === 'GET' && (g = p.match(/^\/api\/shown\/([a-z0-9_-]+)\/([A-Za-z0-9_-]+)\/(\d{1,3})$/))) {
+      // A file an agent chose to show. Only files named in a "file" message of that room are served, and the
+      // path is checked against the agent's folders again now, so a removed folder or a swapped symlink is refused.
+      if (!roomOk(g[1])) throw new HttpError(404, 'Không tìm thấy');
+      const msg = store.messages(g[1]).find((x) => x.id === g[2] && x.role === 'file');
+      const f = msg?.files?.[Number(g[3])];
+      const ag = f && store.agent(g[1] === 'group' ? msg.who : g[1]);
+      if (!f || !ag) throw new HttpError(404, 'Không tìm thấy');
+      try {
+        const r = resolveShown({ roots: rootsFor(store, ag), cwd: path.resolve(expandHome(ag.cwd)), raw: f.path });
+        return serveFile(req, res, r.file, r.name);
+      } catch (e) { if (e instanceof ShowError) throw new HttpError(403, e.message); throw e; }
+    }
     if (m === 'POST' && (g = p.match(/^\/api\/upload\/([a-z0-9_-]+)$/))) return upload(req, res, g[1], url.searchParams.get('name'));
     if ((g = p.match(/^\/api\/file\/([a-z0-9_-]+)\/(uploads|outputs)\/(.+)$/)) && m === 'GET') {
       const name = decodeURIComponent(g[3]);
