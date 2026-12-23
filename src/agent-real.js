@@ -70,7 +70,7 @@ export async function sendToRoom(app, from, to, body) {
     app.store.post(to, { role: 'peer', who: from.name, text: body });
     app.store.post(from.name, { role: 'peer', dir: 'out', who: to, text: body });
     app.runner.send(to, `[Tin từ @${from.name}] ${body}\n\n(Muốn trả lời, gọi mcp__meopaw__send_to_room với room "${from.name}".)`, { from: from.name });
-    return `Đã gửi tới @${to}${wasAsleep ? ' (đang ngủ, đã được đánh thức)' : ''}. Gọi read_room để xem phản hồi.`;
+    return `Đã gửi tới @${to}${wasAsleep ? ' (đang vắng mặt, đã được gọi lại)' : ''}. Gọi read_room để xem phản hồi.`;
   }
   const ext = terminalByName(app, to);
   if (!ext) throw new Error(`Không có phòng "${to}". Gọi list_rooms để xem tên đúng.`);
@@ -104,7 +104,7 @@ function buildMcp({ sdk, z, app, agent, room, roots, cwd }) {
       }),
       tool('list_agents', 'Liệt kê các agent hiện có cùng vai trò và trạng thái.', {}, async () => text(JSON.stringify(app.store.state.agents.map((a) => ({ name: a.name, role: a.role, status: app.runner.status(a.name) }))))),
       tool('list_rooms', 'Liệt kê mọi phòng chat bạn có thể nhắn tới: agent của MeoPaw và các phiên claude đang chạy ở terminal.', {}, async () => text(JSON.stringify(roomList(app, agent.name)))),
-      tool('send_to_room', 'Gửi một tin nhắn tới phòng khác: một agent của MeoPaw (nó sẽ dậy nếu đang ngủ) hoặc một phiên claude đang chạy ở terminal. Bên nhận trả lời bằng cách gọi lại công cụ này. Dùng read_room để đọc phản hồi.', {
+      tool('send_to_room', 'Gửi một tin nhắn tới phòng khác: một agent của MeoPaw (nó sẽ quay lại nếu đang vắng mặt) hoặc một phiên claude đang chạy ở terminal. Bên nhận trả lời bằng cách gọi lại công cụ này. Dùng read_room để đọc phản hồi.', {
         room: z.string().min(1).max(60).describe('Tên phòng, lấy từ list_rooms'),
         text: z.string().min(1).max(4000)
       }, async ({ room: to, text: t }) => {

@@ -16,22 +16,21 @@ test('the bundled diagram library is served as script and is not loaded until a 
     assert.ok(lib.text.length > 1_000_000);
     const page = await t.call('GET', '/');
     assert.doesNotMatch(page.text, /mermaid/i, 'index.html must not load the diagram library up front');
-    const app = await t.call('GET', '/app.js');
-    assert.match(app.text, /securityLevel: 'strict'/);
+    const viewer = await t.call('GET', '/viewer.js');
+    assert.match(viewer.text, /securityLevel: 'strict'/);
   } finally { await t.cleanup(); }
 });
 
 test('the diagram library ships with its license and is not pulled from the network', () => {
   assert.match(fs.readFileSync(`${root}web/vendor/mermaid.LICENSE`, 'utf8'), /MIT License/);
-  const app = fs.readFileSync(`${root}web/app.js`, 'utf8');
-  assert.doesNotMatch(app, /cdn\.|unpkg|jsdelivr/i);
+  for (const f of ['app.js', 'viewer.js', 'share.js']) assert.doesNotMatch(fs.readFileSync(`${root}web/${f}`, 'utf8'), /cdn\.|unpkg|jsdelivr/i, f);
   assert.ok(JSON.parse(fs.readFileSync(`${root}package.json`, 'utf8')).files.includes('web'));
 });
 
 test('the page ships zoom controls for diagrams and a full-screen toggle for the viewer dialog', async () => {
   const t = await startApp();
   try {
-    const app = (await t.call('GET', '/app.js')).text;
+    const app = (await t.call('GET', '/app.js')).text + (await t.call('GET', '/viewer.js')).text;
     for (const mark of ['mmSetup', 'mmZoom', 'cardFull', "'viewer'"]) assert.ok(app.includes(mark), mark);
     const css = (await t.call('GET', '/style.css')).text;
     for (const mark of ['.mmfull', '.card.viewer.full', '.mmtools']) assert.ok(css.includes(mark), mark);

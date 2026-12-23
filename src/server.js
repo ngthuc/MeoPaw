@@ -76,7 +76,7 @@ export async function createApp(opts) {
     const rows = store.state.agents.map((a) => {
       const ts = store.state.tasks.filter((t) => t.agent === a.name);
       const last = [...store.messages(a.name)].reverse().find((m) => m.role === 'user');
-      return { n: a.name, s: runner.isBusy(a.name) ? 'Đang chạy' : sessions.isAwake(a.name) ? 'Sẵn sàng' : 'Đang ngủ', q: ts.length, d: ts.filter((t) => t.status === 'done').length, f: ts.filter((t) => t.status === 'failed').length, a: listDir(store.outputsDir(a.name)).length, l: last ? clip(last.text, 48) : 'Chưa có' };
+      return { n: a.name, s: runner.isBusy(a.name) ? 'Đang chạy' : sessions.isAwake(a.name) ? 'Sẵn sàng' : 'Vắng mặt', q: ts.length, d: ts.filter((t) => t.status === 'done').length, f: ts.filter((t) => t.status === 'failed').length, a: listDir(store.outputsDir(a.name)).length, l: last ? clip(last.text, 48) : 'Chưa có' };
     });
     const total = rows.reduce((s, r) => s + r.q, 0), arts = rows.reduce((s, r) => s + r.a, 0);
     const text = `${rows.length} agent · ${total} task · ${arts} artifact · ${rows.filter((r) => r.s === 'Đang chạy').length} agent đang chạy.`;
@@ -146,6 +146,17 @@ export async function createApp(opts) {
   const allowedHosts = () => new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
   const cookieOf = (req) => Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).filter((p) => p[0]).map(([k, ...v]) => [k, v.join('=')]));
   const tokEq = (a) => { const x = Buffer.from(String(a || '')), y = Buffer.from(token); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+  /* A share link opens one file in the stand-alone viewer page. Its key is derived from the access token and the
+     exact file, so it opens that file only (read-only), never another file or any other part of the API. */
+  const shareKey = (owner, kind, name) => crypto.createHmac('sha256', token).update(`share|${owner}|${kind}|${name}`).digest('hex');
+  const shareOk = (url) => {
+    const g = url.pathname.match(/^\/api\/file\/([a-z0-9_-]+)\/(uploads|outputs)\/(.+)$/);
+    if (!g) return false;
+    let name; try { name = decodeURIComponent(g[3]); } catch { return false; }
+    const k = Buffer.from(String(url.searchParams.get('k') || '')), want = Buffer.from(shareKey(g[1], g[2], name));
+    return k.length === want.length && crypto.timingSafeEqual(k, want);
+  };
+  const SHARE_ASSETS = new Set(['/share.html', '/style.css', '/theme.js', '/excalidraw.js', '/viewer.js', '/share.js', '/vendor/mermaid.min.js']); // no secrets in these
   const authed = (req) => tokEq(cookieOf(req)[COOKIE]) || tokEq((req.headers.authorization || '').replace(/^Bearer /, ''));
   const hostOk = (req) => allowedHosts().has(String(req.headers.host || '').toLowerCase());
   const originOk = (req, strict) => {
@@ -308,6 +319,15 @@ export async function createApp(opts) {
         return serveFile(req, res, r.file, r.name);
       } catch (e) { if (e instanceof ShowError) throw new HttpError(403, e.message); throw e; }
     }
+    if (m === 'POST' && p === '/api/share') {
+      const b = await readJson(req);
+      const owner = String(b.owner || ''), kind = String(b.kind || ''), name = String(b.name || '');
+      if (!roomOk(owner) || !['uploads', 'outputs'].includes(kind)) throw new HttpError(400, 'Tệp không hợp lệ');
+      const file = resolveFile(owner, kind, name);
+      try { if (!fs.statSync(file).isFile()) throw 0; } catch { throw new HttpError(404, 'Không tìm thấy tệp'); }
+      const q = new URLSearchParams({ o: owner, kind, n: name, k: shareKey(owner, kind, name) });
+      return send(res, 200, { url: `/share.html?${q}` });
+    }
     if (m === 'POST' && (g = p.match(/^\/api\/upload\/([a-z0-9_-]+)$/))) return upload(req, res, g[1], url.searchParams.get('name'));
     if ((g = p.match(/^\/api\/file\/([a-z0-9_-]+)\/(uploads|outputs)\/(.+)$/)) && m === 'GET') {
       const name = decodeURIComponent(g[3]);
@@ -405,7 +425,8 @@ export async function createApp(opts) {
         if (!tokEq(url.searchParams.get('token'))) throw new HttpError(401, 'Token không đúng');
         return send(res, 302, '', { Location: '/', 'Set-Cookie': `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/` });
       }
-      if (!authed(req)) return send(res, 401, 'Cần token. Hãy mở đúng địa chỉ MeoPaw in ra ở terminal (có ?token=...).');
+      if (isRead && SHARE_ASSETS.has(url.pathname)) return serveStatic(req, res, url.pathname);
+      if (!authed(req) && !(isRead && shareOk(url))) return send(res, 401, 'Cần token. Hãy mở đúng địa chỉ MeoPaw in ra ở terminal (có ?token=...).');
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
       if (isRead) return serveStatic(req, res, url.pathname);
       throw new HttpError(405, 'Không hỗ trợ');

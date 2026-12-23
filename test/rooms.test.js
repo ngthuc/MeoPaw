@@ -46,7 +46,7 @@ test('agents: new ones are awake; sleep keeps everything and wake brings it back
     assert.equal(slept.json.awake, false);
     const after = (await t.call('GET', '/api/rooms/tam/messages')).json;
     assert.ok(after.length > before, 'a line says the agent went to sleep');
-    assert.ok(after.some((m) => m.role === 'sys' && /đi ngủ/.test(m.text)));
+    assert.ok(after.some((m) => m.role === 'sys' && /vắng mặt/.test(m.text)));
     assert.ok(before <= after.filter((m) => m.role !== 'sys').length + 1, 'history is kept');
     assert.ok((await t.call('GET', '/api/state')).json.agents.some((a) => a.name === 'tam' && a.awake === false), 'still listed');
 
@@ -67,7 +67,7 @@ test('agents: a message wakes a sleeping agent, and being asleep survives a rest
 
     await t.call('POST', '/api/rooms/tam/send', { text: 'dậy đi' });
     await until(async () => t.app.store.agent('tam').awake === true);
-    assert.ok((await t.call('GET', '/api/rooms/tam/messages')).json.some((m) => /thức dậy/.test(m.text)));
+    assert.ok((await t.call('GET', '/api/rooms/tam/messages')).json.some((m) => /quay lại/.test(m.text)));
   } finally { await t.cleanup(); }
 });
 
@@ -111,7 +111,7 @@ test('send_to_room: agent to agent posts in both rooms and starts a turn; sleepi
     await t.call('POST', '/api/agents/ba/sleep');
     const from = t.app.store.agent('tam');
     const msg = await sendToRoom(t.app, from, 'ba', 'Cập nhật tài liệu nhé');
-    assert.match(msg, /đang ngủ, đã được đánh thức/);
+    assert.match(msg, /đang vắng mặt, đã được gọi lại/);
     const ba = (await t.call('GET', '/api/rooms/ba/messages')).json;
     assert.ok(ba.some((m) => m.role === 'peer' && m.who === 'tam' && m.text === 'Cập nhật tài liệu nhé'));
     const tam = (await t.call('GET', '/api/rooms/tam/messages')).json;

@@ -100,8 +100,8 @@ test('the server ships the script and the page loads it before the app', async (
     assert.equal(js.status, 200);
     assert.match(js.headers.get('content-type'), /javascript/);
     const page = await t.call('GET', '/');
-    assert.ok(page.text.indexOf('/excalidraw.js') > 0 && page.text.indexOf('/excalidraw.js') < page.text.indexOf('/app.js'));
-    const app = await t.call('GET', '/app.js');
-    assert.match(app.text, /ext === 'excalidraw'/);
+    assert.ok(page.text.indexOf('/excalidraw.js') > 0 && page.text.indexOf('/excalidraw.js') < page.text.indexOf('/viewer.js') && page.text.indexOf('/viewer.js') < page.text.indexOf('/app.js'));
+    const viewer = await t.call('GET', '/viewer.js');
+    assert.match(viewer.text, /ext === 'excalidraw'/);
   } finally { await t.cleanup(); }
 });

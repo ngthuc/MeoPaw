@@ -25,7 +25,7 @@ Tùy chọn:
   --data <thư mục>     Nơi lưu dữ liệu (mặc định: ~/.meopaw, hoặc biến MEOPAW_HOME)
   --concurrency <số>   Số task chạy đồng thời tối đa (mặc định 2)
   --max-turns <số>     Giới hạn số lượt gọi công cụ cho mỗi yêu cầu
-  --idle-sleep <phút>  Tự cho agent đi ngủ sau chừng ấy phút không có việc (mặc định: tắt)
+  --idle-sleep <phút>  Tự chuyển agent sang vắng mặt sau chừng ấy phút không có việc (mặc định: tắt)
   --user-settings      Nạp thêm cài đặt, skill và hook cá nhân trong ~/.claude
   --claude-dir <thư mục>  Thư mục cấu hình Claude Code để đọc phiên và task (mặc định ~/.claude hoặc CLAUDE_CONFIG_DIR)
   --sync-hooks         Mỗi lần khởi động, chuyển hook MeoPaw đã cài sang đúng cổng đang chạy (chỉ sửa nơi đã có hook)

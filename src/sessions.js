@@ -39,7 +39,7 @@ export class Sessions {
   async ensure(name) {
     const a = this.store.agent(name);
     if (!a) return null;
-    if (a.awake === false) { a.awake = true; this.store.save(); this.changed(); this.sys(name, `@${name} đã thức dậy vì có việc mới`); }
+    if (a.awake === false) { a.awake = true; this.store.save(); this.changed(); this.sys(name, `@${name} đã quay lại vì có việc mới`); }
     if (!this.real) return null;
     return this._open(name);
   }
@@ -77,9 +77,9 @@ export class Sessions {
     a.awake = true; this.store.save();
     if (this.real) {
       try { await this._open(name); }
-      catch (e) { a.awake = was ? false : true; this.sys(name, `Không đánh thức được @${name}: ${clip(String(e.message || e), 300)}`, true); this.changed(); throw e; }
+      catch (e) { a.awake = was ? false : true; this.sys(name, `Không gọi lại được @${name}: ${clip(String(e.message || e), 300)}`, true); this.changed(); throw e; }
     }
-    if (was) this.sys(name, this.real ? `@${name} đã thức. Các phiên claude khác nhắn tới tên “${name}” là gặp được.` : `@${name} đã thức.`);
+    if (was) this.sys(name, this.real ? `@${name} đã hoạt động trở lại. Các phiên claude khác nhắn tới tên “${name}” là gặp được.` : `@${name} đã hoạt động trở lại.`);
     this.changed();
   }
 
@@ -89,7 +89,7 @@ export class Sessions {
     this.runner.stop(name);
     a.awake = false; this.store.save();
     await this._close(name);
-    this.sys(name, `@${name} đã đi ngủ. Cấu hình, lịch sử, task và tệp vẫn còn; nhắn tin hoặc bấm Đánh thức để tiếp tục.`);
+    this.sys(name, `@${name} đã chuyển sang vắng mặt. Cấu hình, lịch sử, task và tệp vẫn còn; nhắn tin hoặc chọn Đang hoạt động để gọi lại.`);
     this.changed();
   }
 

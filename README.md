@@ -35,10 +35,12 @@ MeoPaw mở một server local, in ra địa chỉ có token rồi mở giao di�
 - **Kho skill:** tạo, sửa, nhập skill dạng `SKILL.md` và gán cho từng agent.
 - **MCP tích hợp sẵn:** agent gọi ngược lại MeoPaw để đăng tin, xem agent khác và tạo task.
 - **Panel mỗi phòng:** tệp tải lên, thư mục được truy cập, artifacts, cấu hình agent.
+- **Artifacts:** mỗi dòng chỉ có nút ba chấm (Chia sẻ, Xóa). Bấm vào dòng để xem toàn màn hình. **Chia sẻ** mở một trang riêng chỉ có phần xem theo loại tệp (Markdown, HTML, PDF, ảnh, Excalidraw), có tên tệp, nút về phòng chat và nút xóa. Liên kết là địa chỉ local nên mở được ở tab khác hoặc trình duyệt khác trên cùng máy.
+- **Avatar:** bấm avatar của một agent (đầu phòng nhóm, trong tin nhắn, ở tab Agent) để mở phòng chat của agent đó.
 - **Trình xem:** Markdown (kèm sơ đồ Mermaid như sequence, flowchart, có phóng to, kéo, toàn màn hình, và liên kết `#mục` trong tài liệu), HTML (khung cô lập), PDF, ảnh, Excalidraw (xem, phóng to, kéo), văn bản.
 - **Giao diện:** chọn Hệ thống, Tối hoặc Sáng (nhớ lựa chọn trong trình duyệt), thanh bên, bảng phụ và danh sách phiên đều thu gọn được. Hoạt động trực tiếp của phiên `claude` nằm ở bảng phụ bên phải.
 - **Mọi thứ là phòng chat:** agent của MeoPaw và phiên `claude` đang chạy ở terminal nằm chung một danh sách phòng, mở và nhắn như nhau. Phòng của phiên terminal hiện hội thoại, task và hoạt động trực tiếp (qua hook) của nó.
-- **Thức và ngủ:** mỗi agent là một phiên `claude` mang đúng tên agent, nên `claude` ở terminal nhắn tới tên đó là gặp. Bấm **Cho ngủ** để đóng tiến trình nhưng giữ cấu hình, lịch sử, task, skill và tệp; nhắn tin hoặc bấm **Đánh thức** để mở lại và nối tiếp ngữ cảnh. Trạng thái thức hoặc ngủ được nhớ qua lần khởi động sau.
+- **Hoạt động và vắng mặt:** mỗi agent là một phiên `claude` mang đúng tên agent, nên `claude` ở terminal nhắn tới tên đó là gặp. Trạng thái hiện cạnh tên như trong ứng dụng chat công việc (chấm màu, **Đang hoạt động** hoặc **Vắng mặt**), bấm vào để đổi. Vắng mặt đóng tiến trình nhưng giữ cấu hình, lịch sử, task, skill và tệp; nhắn tin hoặc chọn lại Đang hoạt động để gọi lại và nối tiếp ngữ cảnh. Trạng thái được nhớ qua lần khởi động sau.
 - **Các phòng nói chuyện với nhau:** agent có công cụ `list_rooms`, `send_to_room`, `read_room` để nhắn cho agent khác hoặc cho phiên terminal. Trong phòng nhóm, `@tên` giao việc cho agent, hoặc nhắn thẳng cho phiên terminal mang tên đó.
 - **Claude Code trên máy:** xem lại phiên đã dừng, bật hook để xem hoạt động và duyệt quyền từ web, hoặc mở terminal `claude` ngay trong MeoPaw.
 
@@ -68,7 +70,7 @@ npx @ngthuc/meopaw@latest --mock
 | `--max-turns <số>` | Giới hạn số lượt gọi công cụ cho mỗi yêu cầu |
 | `--user-settings` | Nạp thêm cài đặt, skill và hook cá nhân trong `~/.claude` |
 | `--sync-hooks` | Mỗi lần khởi động, chuyển hook MeoPaw đã cài sang đúng cổng đang chạy |
-| `--idle-sleep <phút>` | Cho agent tự đi ngủ sau chừng ấy phút không có việc (mặc định tắt) |
+| `--idle-sleep <phút>` | Tự chuyển agent sang vắng mặt sau chừng ấy phút không có việc (mặc định tắt) |
 | `--claude-dir <thư mục>` | Thư mục cấu hình Claude Code để đọc phiên và task, mặc định `~/.claude` (hoặc biến `CLAUDE_CONFIG_DIR`) |
 | `--no-open` | Không tự mở trình duyệt |
 | `--mock` | Chế độ mô phỏng, không gọi Claude |

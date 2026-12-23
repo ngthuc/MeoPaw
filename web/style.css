@@ -431,3 +431,40 @@ a:hover{filter:brightness(1.15)}
 .ln.peer p{margin:2px 0}
 .room.zz{opacity:.62}
 .dot.zz{background:transparent;border:1px solid var(--mute)}
+
+/* artifact rows: the whole row opens the viewer, the three dots open a small menu */
+.item.art{cursor:pointer}
+.item.art:hover{background:var(--panel2)}
+.item.art:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.item.art .r .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kebab{flex:none;width:28px;height:28px;display:inline-grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--mute);cursor:pointer}
+.kebab:hover,.kebab[aria-expanded="true"]{background:var(--line);color:var(--ink)}
+.kebab:focus-visible{outline:2px solid var(--accent)}
+#ctx{position:fixed;z-index:70;min-width:150px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 10px 30px rgba(0,0,0,.28)}
+#ctx button{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--ink);padding:7px 10px;border-radius:6px;cursor:pointer}
+#ctx button:hover,#ctx button:focus-visible{background:var(--panel2);outline:none}
+#ctx button.danger{color:var(--bad,#c0362c)}
+
+/* the stand-alone page for a shared file */
+body.sharepage{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink)}
+.sharebar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.sharebar h1{flex:1;min-width:0;margin:0;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sharemain{flex:1;box-sizing:border-box;width:100%;max-width:1180px;margin:0 auto;padding:16px}
+.sharepage .viewer iframe{height:calc(100vh - 110px)}
+.sharepage .viewer .md{max-height:none}
+.sharepage .xdw{height:calc(100vh - 150px)}
+
+/* presence next to a name, like a work chat app: a dot and a word that opens a small menu */
+.pres{display:inline-flex;align-items:center;gap:6px;margin-left:6px;padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ink);font-size:12px;font-weight:500;cursor:pointer;vertical-align:middle}
+.pres:hover,.pres[aria-expanded="true"]{background:var(--panel2)}
+.pres:focus-visible{outline:2px solid var(--accent)}
+#ctx button.on::before{content:"✓";display:inline-block;width:16px}
+#ctx button:not(.on){padding-left:26px}
+
+/* an avatar that opens that agent's room */
+.avb{flex:none;display:inline-flex;border:0;padding:0;background:none;border-radius:7px;cursor:pointer;line-height:0}
+.avb:hover .av{box-shadow:0 0 0 2px var(--accent)}
+.avb:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.stack .avb{margin-left:-6px}
+.stack .avb:first-child{margin-left:0}
+.stack .avb .av{margin-left:0}
