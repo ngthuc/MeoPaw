@@ -255,14 +255,15 @@ test('vendor assets for the terminal are served from the package, not a CDN', as
 test('bridge relay: narration of the forwarding turn is replaced by one status line, only the peer turn is shown', () => {
   const r = new TurnRelay();
   const text = (s) => ({ type: 'assistant', message: { content: [{ type: 'text', text: s }] } });
-  const send = { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'SendMessage' }] } };
+  const send = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'u1', name: 'SendMessage', input: { to: 'x' } }] } };
+  const delivered = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'u1', content: [{ type: 'text', text: '{"success":true,"message":"ok"}' }] }] } };
   const ok = (origin) => ({ type: 'result', subtype: 'success', ...(origin ? { origin } : {}) });
-  assert.deepEqual([send, text('Đã gửi. Đang chờ phản hồi.')].flatMap((m) => r.feed(m)), []);
+  assert.deepEqual([send, delivered, text('Đã gửi. Đang chờ phản hồi.')].flatMap((m) => r.feed(m)), []);
   assert.deepEqual(r.feed(ok()), [{ sys: true, text: 'Đã chuyển tin, đang chờ phản hồi' }]);
   r.feed(text('receiver-ack: ping')); r.feed(text('dòng thứ hai'));
   assert.deepEqual(r.feed(ok({ kind: 'peer' })), [{ text: 'receiver-ack: ping' }, { text: 'dòng thứ hai' }]);
   r.feed(text('x'));
-  assert.deepEqual(r.feed({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['hỏng'] }), [{ sys: true, text: 'Lỗi: hỏng' }]);
+  assert.deepEqual(r.feed({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['hỏng'] }), [{ sys: true, error: true, text: 'Lỗi: hỏng' }]);
   assert.deepEqual(r.feed(ok()), []);                       // a turn with nothing to report stays quiet
 });
 

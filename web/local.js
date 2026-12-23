@@ -294,7 +294,7 @@ function extLogHTML() {
   if (!list.length) return '<div class="ln sys">Chưa có nội dung. Gõ tin nhắn bên dưới để gửi tới phiên này.</div>';
   let h = '';
   for (const m of list) {
-    if (m.role === 'sys') h += `<div class="ln sys">— ${esc(m.text)} —</div>`;
+    if (m.role === 'sys') h += `<div class="ln sys" ${m.error ? 'style="color:var(--bad)"' : ''}>— ${esc(m.text)} —</div>`;
     else if (m.role === 'user') h += `<div class="ln u"><span class="pr">❯</span>${linkify(esc(m.text))}</div>`;
     else if (m.role === 'peer') h += peerHTML(m);
     else if (/^(\[[^\]\n]+\]\s*)+$/.test(m.text)) h += `<div class="ln th">⚙ ${esc(m.text.replace(/[\[\]]/g, '').trim().replace(/\s+/g, ', '))}</div>`;

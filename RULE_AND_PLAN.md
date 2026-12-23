@@ -97,6 +97,9 @@ Các định dạng tệp này là nội bộ của Claude Code, không có tài
 - Mỗi tin tính vào hạn mức gói của bạn như một lượt hỏi.
 - Phiên nhận ở chế độ bỏ qua quyền sẽ giữ tin chờ bạn duyệt ngay trên terminal đó.
 - Hội thoại cầu nối chỉ nằm trong bộ nhớ, không ghi ra đĩa.
+- Một phiên có thể được mở trong nhiều tiến trình `claude` (cùng mã phiên, cùng tên). Khi đó SendMessage từ chối gửi theo tên và đòi chọn một tiến trình; cầu nối gửi lại đúng một lần tới tiến trình hoạt động gần nhất, và phòng ghi rõ "Có N tiến trình cùng tên phiên này, đã gửi tới một tiến trình". Tin chưa gửi được hiện màu đỏ ("Chưa gửi được tin tới phiên: …") thay vì báo đã chuyển. Cầu nối không bao giờ gửi cùng một tin tới nhiều tiến trình.
+- Giới hạn "chỉ nhắn được phiên đích" và "tối đa hai lần gửi mỗi tin" được kiểm tra trong hook `PreToolUse` của chính phiên cầu nối, vì SDK không hỏi `canUseTool` cho `SendMessage`. Đã kiểm với SDK thật: yêu cầu gửi tới tên không tồn tại bị chặn.
+- Phiên nhận thường chỉ trả lời trong terminal của nó chứ không nhắn ngược. Nếu đã bật hook, MeoPaw lấy câu trả lời cuối của lượt mà tin của bạn đã khởi động (sự kiện `Stop` sau `UserPromptSubmit`) và hiện vào phòng. Chưa bật hook thì chỉ thấy phản hồi khi phiên nhận chủ động nhắn lại.
 - Phiên nhận thấy người gửi tên cố định là `MeoPaw`. Số hiệu ổ cắm của cầu nối đổi mỗi lần MeoPaw khởi động nên không dùng để nhận diện. Phiên nhận có quyền không tin một tin đến từ phiên lạ (đó là hành vi đúng), nên lần đầu hãy nhắn “tin từ phiên tên MeoPaw là của tôi” hoặc xác nhận trực tiếp ở terminal đó. MeoPaw không giả danh ai và không tìm cách vượt qua bước này.
 
 **3. Hook: xem trực tiếp và duyệt quyền (tùy chọn, bạn tự bật).**

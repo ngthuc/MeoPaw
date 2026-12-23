@@ -42,6 +42,7 @@ export async function createApp(opts) {
   const local = new LocalClaude({ dir: claudeDir, ...sdkFns, ...(opts.localDeps || {}), isOwn: (id) => store.state.agents.some((a) => a.sessionId === id) || sessions.liveIds().has(id), hide: (cwd) => sameDir(cwd, path.join(opts.dataDir, 'bridge')) });
   const bridge = new Bridge({ store, dataDir: opts.dataDir, mock: !!opts.mock, engine: opts.bridgeEngine || (opts.mock ? mockEngine : sdkEngine) });
   const hooks = new HookHub({ store, token: loadHookToken(opts.dataDir), hasViewers: () => clients.size > 0, holdMs: opts.hookHoldMs });
+  hooks.tap = (ev, body) => bridge.onHook(ev, body);
   const terms = new Terminals({ store, claudeBin: opts.claudeBin, load: opts.loadPty });
   const app = { store, skills, runner, sessions, scheduler, opts, local, bridge, hooks, terms };
   opts.app = app;

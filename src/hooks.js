@@ -46,6 +46,7 @@ export class HookHub {
     this.approvals = new Set();  // sessionIds (or '*') where remote approval is on
     this.pending = new Map();    // id -> { sessionId, resolve, timer, tool, summary }
     this.received = 0;
+    this.tap = null;             // (ev, body) => void, called for every accepted event
   }
 
   tokenOk(t) {
@@ -87,6 +88,7 @@ export class HookHub {
     s.events.push(ev);
     if (s.events.length > MAX_PER_SESSION) s.events.splice(0, s.events.length - MAX_PER_SESSION);
     this.store.emit('event', { t: 'hook', ev });
+    try { this.tap?.(ev, body); } catch { /* a listener must never break hook handling */ }
 
     if (event === 'PermissionRequest' && this.approvalsOn(sessionId) && this.hasViewers()) return this._hold(sessionId, tool, ev.summary);
     return null;
