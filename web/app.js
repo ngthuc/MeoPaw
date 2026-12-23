@@ -47,11 +47,19 @@ function linkify(html) {
 }
 function mdInline(x) {
   return linkify(x.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>')
-    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'));
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/\[([^\]\n]+)\]\(#([^)\s]+)\)/g, (_, t, id) => `<a href="#" data-act="mdJump" data-a="${id}">${t}</a>`));
 }
-function md(t) {
+const slug = (x) => String(x).toLowerCase().replace(/<[^>]*>/g, '').replace(/&[a-z#0-9]+;/g, '').replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s+/g, '-');
+/* opts.rich: also draw ```mermaid blocks (placeholder, drawn by renderMermaid) and give headings ids for #links */
+function md(t, opts = {}) {
   return esc(t).split(/(```[\s\S]*?```)/).map((seg) => {
-    if (seg.startsWith('```')) return '<pre>' + seg.slice(3, -3).replace(/^[^\n]*\n/, (m) => (/^\w+\n$/.test(m) ? '' : m)) + '</pre>';
+    if (seg.startsWith('```')) {
+      const lang = (seg.slice(3).match(/^[^\n]*/) || [''])[0].trim().toLowerCase();
+      const body = seg.slice(3, -3).replace(/^[^\n]*\n/, (m) => (/^\w+\n$/.test(m) ? '' : m));
+      if (opts.rich && lang === 'mermaid') return `<div class="mmd"><pre class="mmsrc">${body}</pre></div>`;
+      return '<pre>' + body + '</pre>';
+    }
     const lines = seg.split('\n');
     let out = '', list = null;
     const close = () => { if (list) { out += `</${list}>`; list = null; } };
@@ -67,7 +75,8 @@ function md(t) {
         i += 2;
         while (i < lines.length && /^\|.*\|\s*$/.test(lines[i])) out += row(lines[i++], 'td');
         i--; out += '</tbody></table>';
-      } else if ((m = l.match(/^(#{1,4}) (.*)$/))) out += `<h${m[1].length}>${mdInline(m[2])}</h${m[1].length}>`;
+      } else if ((m = l.match(/^\s*&lt;a (?:id|name)=&quot;([\w.:-]+)&quot;\s*&gt;\s*&lt;\/a&gt;\s*$/))) { if (opts.rich) out += `<span id="mdx-${m[1]}"></span>`; }
+      else if ((m = l.match(/^(#{1,4}) (.*)$/))) out += `<h${m[1].length}${opts.rich ? ` id="mdx-${slug(m[2])}"` : ''}>${mdInline(m[2])}</h${m[1].length}>`;
       else if (/^&gt; /.test(l)) out += `<blockquote>${mdInline(l.slice(5))}</blockquote>`;
       else if (/^---+$/.test(l.trim())) out += '<hr>';
       else if (l.trim()) out += `<p>${mdInline(l)}</p>`;
@@ -303,6 +312,40 @@ function taskRows() {
   return [...S.tasks].reverse().map((t) => `<tr><td class="mono">${esc(t.id)}</td><td>${esc(clip(t.title, 90))}${t.note ? `<br><span class="mt mute">${esc(t.note)}</span>` : ''}${t.result && t.status === 'done' ? `<br><span class="mt mute">${esc(clip(t.result.replace(/\s+/g, ' '), 120))}</span>` : ''}</td><td>@${esc(t.agent)}</td><td>${t.priority}</td><td class="st-${esc(t.status)}">${STATUS_LABEL[t.status] || t.status}</td><td class="mono">${esc(t.deps.join(', ') || '-')}</td><td>${t.attempts}/${t.maxAttempts}</td><td style="white-space:nowrap">${['pending', 'running', 'blocked'].includes(t.status) ? `<button class="btn sm" data-act="taskCancel" data-a="${esc(t.id)}">Hủy</button>` : ''}${['failed', 'cancelled', 'blocked'].includes(t.status) ? `<button class="btn sm" data-act="taskRetry" data-a="${esc(t.id)}">Thử lại</button>` : ''}${t.status !== 'running' ? `<button class="btn sm danger" data-act="taskDel" data-a="${esc(t.id)}">Xóa</button>` : ''}</td></tr>`).join('');
 }
 
+/* ---------- mermaid (bundled, loaded on first use) ---------- */
+let mermaidLoad;
+function loadMermaid() {
+  if (window.mermaid) return Promise.resolve(window.mermaid);
+  return (mermaidLoad ||= new Promise((resolve, reject) => {
+    const el = document.createElement('script');
+    el.src = '/vendor/mermaid.min.js';
+    el.onload = () => (window.mermaid ? resolve(window.mermaid) : reject(new Error('Thư viện sơ đồ không hợp lệ')));
+    el.onerror = () => { mermaidLoad = null; reject(new Error('Không tải được thư viện vẽ sơ đồ')); };
+    document.head.append(el);
+  }));
+}
+const darkNow = () => { const t = document.documentElement.dataset.theme; return t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches); };
+let mermaidSeq = 0;
+async function renderMermaid(root) {
+  const nodes = [...(root?.querySelectorAll('.mmd') || [])];
+  if (!nodes.length) return;
+  let mm;
+  try { mm = await loadMermaid(); } catch (e) { nodes.forEach((n) => n.classList.add('err')); return toast(e.message); }
+  mm.initialize({ startOnLoad: false, securityLevel: 'strict', theme: darkNow() ? 'dark' : 'default', fontFamily: 'inherit' });
+  for (const n of nodes) {
+    const src = n.querySelector('.mmsrc')?.textContent || '';
+    const id = 'mmd' + (++mermaidSeq);
+    try {
+      const { svg } = await mm.render(id, src);
+      if (!n.isConnected) continue; // the dialog was closed while drawing
+      n.innerHTML = `<div class="mmsvg">${svg}</div><details class="mmraw"><summary>Mã sơ đồ</summary><pre>${esc(src)}</pre></details>`;
+    } catch (e) {
+      document.getElementById('d' + id)?.remove(); // mermaid leaves its error graphic behind
+      if (n.isConnected) { n.classList.add('err'); n.insertAdjacentHTML('afterbegin', `<div class="mmerr">Không vẽ được sơ đồ: ${esc(String(e?.message || e).split('\n')[0].slice(0, 160))}</div>`); }
+    }
+  }
+}
+
 /* ---------- modal ---------- */
 function openModal(title, body, foot, wide) {
   const m = $('#modal');
@@ -349,7 +392,7 @@ async function openViewerAt(url, name) {
     const r = await fetch(url);
     if (!r.ok) throw new Error('Không mở được tệp');
     const text = (await r.text()).slice(0, 400000);
-    if (ext === 'md') openModal(name, `<div class="viewer"><div class="md">${md(text)}</div></div>`, `<button class="btn" data-act="rawToggle" data-a="${encodeURIComponent(text)}">Xem dạng thô</button>${foot}`, true);
+    if (ext === 'md') { openModal(name, `<div class="viewer"><div class="md">${md(text, { rich: true })}</div></div>`, `<button class="btn" data-act="rawToggle" data-a="${encodeURIComponent(text)}">Xem dạng thô</button>${foot}`, true); renderMermaid($('#modal .md')); }
     else openModal(name, `<div class="viewer"><pre class="code" style="white-space:pre-wrap">${esc(text)}</pre></div>`, foot, true);
   } catch (e) { toast(e.message); }
 }
@@ -442,6 +485,7 @@ const acts = {
   fill: (a) => { const e = $('#in'); e.value = a; e.focus(); autosize(); showCmds(); },
   decide: (a) => { const [id, v] = a.split('|'); act(() => api('POST', `/api/approvals/${id}`, { allow: v === '1' })); },
   report: () => act(() => api('POST', '/api/report', {})),
+  mdJump: (a) => { const t = $('#modal').querySelector(`[id="${CSS.escape('mdx-' + decodeURIComponent(a))}"]`); if (t) t.scrollIntoView({ block: 'start' }); },
   viewShown: (a) => { const [room, id, idx, name] = a.split('|'); openViewerAt(`/api/shown/${encodeURIComponent(room)}/${encodeURIComponent(id)}/${idx}`, decodeURIComponent(name)); },
   viewFile: (a) => { const [o, k, n] = a.split('|'); openViewer(o, k, decodeURIComponent(n)); },
   rawToggle: (a, el) => { const t = decodeURIComponent(a); $('#modal .viewer').innerHTML = `<pre class="code" style="white-space:pre-wrap">${esc(t)}</pre>`; el.remove(); },
