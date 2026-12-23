@@ -47,19 +47,23 @@ export class LocalClaude {
     this.hide = hide;
   }
 
-  /** Sessions currently running on this machine (process still alive). */
+  /**
+   * Sessions currently running on this machine (process still alive). One entry per session: when
+   * several processes have the same session open (e.g. `claude --resume <id>` started more than once)
+   * they share one entry that says how many there are, instead of showing the same room again and again.
+   */
   live() {
     const root = path.join(this.dir, 'sessions');
     let names;
     try { names = fs.readdirSync(root); } catch { return []; }
-    const out = [];
+    const all = [];
     for (const f of names) {
       if (!/^[0-9]+\.json$/.test(f)) continue; // skips *.key and anything else
       const d = readJson(path.join(root, f));
       if (!d || !isSessionId(d.sessionId) || !pidAlive(d.pid)) continue;
       const cwd = str(d.cwd, 500);
       if (this.hide(cwd, d)) continue;
-      out.push({
+      all.push({
         sessionId: d.sessionId,
         pid: d.pid,
         name: str(d.name, 80) || d.sessionId.slice(0, 8),
@@ -73,6 +77,14 @@ export class LocalClaude {
         canMessage: typeof d.messagingSocketPath === 'string' && d.messagingSocketPath.length > 0,
         own: !!this.isOwn(d.sessionId)
       });
+    }
+    const bySession = new Map();
+    for (const x of all) { const l = bySession.get(x.sessionId); if (l) l.push(x); else bySession.set(x.sessionId, [x]); }
+    const out = [];
+    for (const group of bySession.values()) {
+      // the process that can take messages and was active last speaks for the session
+      group.sort((a, b) => Number(b.canMessage) - Number(a.canMessage) || b.statusUpdatedAt - a.statusUpdatedAt || b.startedAt - a.startedAt);
+      out.push({ ...group[0], procs: group.length, pids: group.map((g) => g.pid).sort((a, b) => a - b) });
     }
     out.sort((a, b) => b.startedAt - a.startedAt);
     return out;
@@ -153,4 +165,23 @@ export class LocalClaude {
     }
     return out.slice(-limit);
   }
+}
+
+/**
+ * Find the live session a name (or the start of a session id) points to, outside MeoPaw.
+ * Several different sessions can share a name, so this never guesses between them:
+ * `one` is set only when exactly one session matches, `many` lists them otherwise.
+ */
+export function pickLive(list, name, { messageable = false } = {}) {
+  const n = String(name || '').trim().toLowerCase();
+  const pool = list.filter((x) => !x.own && (!messageable || x.canMessage));
+  if (!n) return { one: null, many: [] };
+  let hit = pool.filter((x) => x.name.toLowerCase() === n);
+  if (!hit.length) hit = pool.filter((x) => x.sessionId.toLowerCase().startsWith(n));
+  return hit.length === 1 ? { one: hit[0], many: [] } : { one: null, many: hit };
+}
+
+/** "approval-manager (mã baeabc70, ~/portal-v3)" for the lists in error messages */
+export function describeLive(x) {
+  return `${x.name} (mã ${x.sessionId.slice(0, 8)}, ${String(x.cwd || '').split('/').filter(Boolean).slice(-2).join('/') || '?'})`;
 }

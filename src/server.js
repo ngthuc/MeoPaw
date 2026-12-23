@@ -10,7 +10,7 @@ import { Skills } from './skills.js';
 import { Runner } from './runner.js';
 import { Sessions } from './sessions.js';
 import { Scheduler } from './scheduler.js';
-import { LocalClaude, defaultClaudeDir, isSessionId } from './claude-local.js';
+import { LocalClaude, defaultClaudeDir, isSessionId, pickLive, describeLive } from './claude-local.js';
 import { Bridge, mockEngine, sdkEngine } from './bridge.js';
 import { HookHub, HOOK_PATH, HOOK_HEADER, loadHookToken, hooksInstalled } from './hooks.js';
 import { Terminals } from './pty.js';
@@ -95,7 +95,14 @@ export async function createApp(opts) {
     if (text.startsWith('/')) return void store.post('group', { role: 'sys', text: 'Lệnh không tồn tại. Gõ /help.' });
     const mentioned = [...new Set([...text.matchAll(/@([A-Za-z0-9_-]+)/g)].map((m) => m[1]))];
     const names = mentioned.filter((n) => store.agent(n));
-    const outside = mentioned.filter((n) => !store.agent(n) && liveByName(n));
+    const picked = new Map(mentioned.filter((n) => !store.agent(n)).map((n) => [n, liveByName(n)]));
+    const outside = [...picked].filter(([, r]) => r.one).map(([n]) => n);
+    let ambiguous = false;
+    for (const [n, r] of picked) {
+      if (r.many.length > 1) ambiguous = true;
+      if (r.many.length > 1) store.post('group', { role: 'sys', error: true, text: `Có ${r.many.length} phiên claude tên @${n}: ${r.many.map(describeLive).join('; ')}. Viết @mã (vài ký tự đầu của mã phiên) để chọn đúng phiên.` });
+    }
+    if (ambiguous && !names.length && !outside.length) return;
     if (names.length || outside.length) {
       const task = text.replace(/@[A-Za-z0-9_-]+/g, '').trim();
       if (!task) return void store.post('group', { role: 'sys', text: 'Hãy viết nội dung yêu cầu sau @tên' });
@@ -104,7 +111,7 @@ export async function createApp(opts) {
         store.post('group', { role: 'sys', text: `Đã giao task ${t.id} cho @${n}. Nếu agent ở chế độ “hỏi trước”, hãy cho phép thao tác trong phòng của agent.` });
       }
       for (const n of outside) {
-        bridge.send(liveByName(n), task)
+        bridge.send(picked.get(n).one, task)
           .then(() => store.post('group', { role: 'sys', text: `Đã nhắn tới phiên @${n}. Phản hồi hiện trong phòng của phiên đó.` }))
           .catch((e) => store.post('group', { role: 'sys', text: `Không nhắn được tới @${n}: ${e.message}`, error: true }));
       }
@@ -140,7 +147,8 @@ export async function createApp(opts) {
   }
 
   /** @name in the group room can also be a claude session that is running outside MeoPaw */
-  function liveByName(n) { return local.live().find((x) => !x.own && x.canMessage && x.name.toLowerCase() === String(n).toLowerCase()); }
+  /** the session outside MeoPaw that @n points to: its name, or the start of its id when several share a name */
+  function liveByName(n) { return pickLive(local.live(), n, { messageable: true }); }
 
   /* ---------- http plumbing ---------- */
   const allowedHosts = () => new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
@@ -398,7 +406,18 @@ export async function createApp(opts) {
     if (p === '/api/terminals' && m === 'GET') return send(res, 200, { ...(await terms.available()), items: terms.list() });
     if (p === '/api/terminals' && m === 'POST') {
       const b = await readJson(req);
-      try { return send(res, 201, await terms.open({ cwd: b.cwd || opts.cwd, resume: b.resume || '', cols: b.cols, rows: b.rows })); } catch (e) { throw new HttpError(400, e.message); }
+      try {
+        const resume = b.resume || '';
+        if (resume) {
+          // A session can be open in one process at a time: a second `claude --resume` on it would write to the same
+          // conversation twice and show up as the same room over and over.
+          const mine = terms.findResume(resume);
+          if (mine) return send(res, 200, { ...mine, reused: true });
+          const running = isSessionId(resume) ? local.live().find((x) => x.sessionId === resume && !x.own) : null;
+          if (running) return send(res, 409, { error: `Phiên này đang chạy ở một terminal khác (pid ${running.pids?.join(', ') || running.pid}). Nhắn tin cho phiên đó trong phòng chat của nó, hoặc thoát nó trước rồi tiếp tục lại.` });
+        }
+        return send(res, 201, await terms.open({ cwd: b.cwd || opts.cwd, resume, cols: b.cols, rows: b.rows }));
+      } catch (e) { throw new HttpError(400, e.message); }
     }
     if ((g = p.match(/^\/api\/terminals\/([a-f0-9]+)$/)) && m === 'DELETE') return send(res, terms.close(g[1]) ? 200 : 404, { ok: true });
 

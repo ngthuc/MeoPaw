@@ -14,7 +14,17 @@ const hue = (n) => { let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)
 const avLink = (n, sz = 30) => (S.agents.some((a) => a.name === n)
   ? `<button type="button" class="avb" data-act="open" data-a="${esc(n)}" title="Mở phòng @${esc(n)}" aria-label="Mở phòng chat của @${esc(n)}">${av(n, sz)}</button>`
   : av(n, sz));
-const av = (n, sz = 30, hash = false) => `<span class="av" style="width:${sz}px;height:${sz}px;font-size:${Math.round(sz * 0.46)}px;background:${hash ? 'var(--accent)' : `hsl(${hue(n)} 42% 38%)`}">${hash ? '#' : esc(n[0].toUpperCase())}</span>`;
+/* two letters, so names that start alike stay apart: "approval-manager" is AM, "approval-ba" is AB, "assistant" is AS */
+const initials = (n) => {
+  const parts = String(n || '?').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const cs = (s) => Array.from(s);
+  const out = parts.length > 1 ? cs(parts[0])[0] + cs(parts[1])[0] : cs(parts[0] || '?').slice(0, 2).join('');
+  return out.toLocaleUpperCase('vi');
+};
+const av = (n, sz = 30, hash = false) => `<span class="av" style="width:${sz}px;height:${sz}px;font-size:${Math.round(sz * (hash ? 0.46 : 0.38))}px;background:${hash ? 'var(--accent)' : `hsl(${hue(n)} 42% 38%)`}">${hash ? '#' : esc(initials(n))}</span>`;
+/* a session id is shown next to a name only when another room has the same name */
+const nameCount = (n) => S.agents.filter((a) => a.name.toLowerCase() === n.toLowerCase()).length + liveExt().filter((x) => x.name.toLowerCase() === n.toLowerCase()).length;
+const procsNote = (x) => (x.procs > 1 ? `${x.procs} tiến trình cùng mở phiên này (pid ${(x.pids || []).join(', ')})` : '');
 const fmtT = (t) => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 const fmtS = (b) => (b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(1)} MB`);
 const agent = (n) => S.agents.find((a) => a.name === n);
@@ -99,10 +109,10 @@ function renderRooms() {
   <div class="sec"><span>Phòng chat · ${S.agents.length + liveExt().length}</span></div>`;
   for (const a of S.agents) {
     const st = a.status === 'working' ? ['work', 'Đang chạy'] : a.awake === false ? ['zz', 'Vắng mặt'] : ['idle', 'Đang hoạt động'];
-    h += `<button class="room ${ui.view === 'chat' && ui.room === a.name ? 'sel' : ''} ${a.awake === false ? 'zz' : ''}" data-act="open" data-a="${esc(a.name)}" title="@${esc(a.name)}">${av(a.name, 34)}<span class="t"><span class="n">@${esc(a.name)}<span class="dot ${st[0]}" title="${st[1]}"></span>${a.pending ? '<span class="chip warn" title="Có thao tác đang chờ bạn cho phép">chờ duyệt</span>' : ''}</span><span class="p">${a.awake === false ? 'vắng mặt · ' : ''}${esc(a.role)}</span></span></button>`;
+    h += `<button class="room ${ui.view === 'chat' && ui.room === a.name ? 'sel' : ''} ${a.awake === false ? 'zz' : ''}" data-act="open" data-a="${esc(a.name)}" title="@${esc(a.name)}">${av(a.name, 34)}<span class="t"><span class="n"><span class="nm">@${esc(a.name)}</span><span class="dot ${st[0]}" title="${st[1]}"></span>${a.pending ? '<span class="chip warn" title="Có thao tác đang chờ bạn cho phép">chờ duyệt</span>' : ''}</span><span class="p">${a.awake === false ? 'vắng mặt · ' : ''}${esc(a.role)}</span></span></button>`;
   }
   for (const x of liveExt()) {
-    h += `<button class="room ${ui.view === 'chat' && ui.room === 'ext:' + x.sessionId ? 'sel' : ''}" data-act="open" data-a="ext:${esc(x.sessionId)}" title="${esc(x.name)} · phiên claude ở terminal">${av(x.name, 34)}<span class="t"><span class="n">${esc(x.name)}<span class="dot ${x.status === 'busy' ? 'work' : 'idle'}" title="${x.status === 'busy' ? 'Đang làm' : 'Rảnh'}"></span><span class="chip mono" title="Phiên claude đang chạy ở terminal">terminal</span></span><span class="p">${esc(x.cwd.split('/').filter(Boolean).slice(-2).join('/') || x.cwd)}</span></span></button>`;
+    h += `<button class="room ${ui.view === 'chat' && ui.room === 'ext:' + x.sessionId ? 'sel' : ''}" data-act="open" data-a="ext:${esc(x.sessionId)}" title="${esc(x.name)} · phiên claude ở terminal · mã ${esc(x.sessionId.slice(0, 8))}${x.procs > 1 ? ' · ' + esc(procsNote(x)) : ''}">${av(x.name, 34)}<span class="t"><span class="n"><span class="nm">${esc(x.name)}</span><span class="dot ${x.status === 'busy' ? 'work' : 'idle'}" title="${x.status === 'busy' ? 'Đang làm' : 'Rảnh'}"></span><span class="chip mono" title="Phiên claude đang chạy ở terminal">&gt;_</span>${x.procs > 1 ? `<span class="chip warn mono" title="${esc(procsNote(x))}">×${x.procs}</span>` : ''}</span><span class="p">${esc(x.cwd.split('/').filter(Boolean).slice(-2).join('/') || x.cwd)}${nameCount(x.name) > 1 ? ' · #' + esc(x.sessionId.slice(0, 6)) : ''}</span></span></button>`;
   }
   $('#rooms').innerHTML = h;
 }
@@ -117,7 +127,7 @@ function renderHead() {
   } else if (isExt()) {
     const x = extLive();
     if (!x) { $('#head').innerHTML = `${mob}<div class="ti"><h2>Phiên không còn chạy</h2><div class="sub">Phiên claude này đã thoát. Xem lại nội dung ở “Claude Code trên máy”, mục Phiên đã dừng.</div></div>`; return; }
-    $('#head').innerHTML = `${mob}${av(x.name, 36)}<div class="ti"><h2>${esc(x.name)} <span class="chip ${x.status === 'busy' ? 'warn' : 'good'}">${x.status === 'busy' ? 'Đang làm' : 'Rảnh'}</span><span class="chip mono">terminal</span></h2><div class="sub">phiên claude · ${esc(x.cwd)} · pid ${x.pid}</div></div>
+    $('#head').innerHTML = `${mob}${av(x.name, 36)}<div class="ti"><h2>${esc(x.name)} <span class="chip ${x.status === 'busy' ? 'warn' : 'good'}">${x.status === 'busy' ? 'Đang làm' : 'Rảnh'}</span><span class="chip mono">terminal</span>${x.procs > 1 ? `<span class="chip warn mono" title="${esc(procsNote(x))}">×${x.procs} tiến trình</span>` : ''}</h2><div class="sub">phiên claude · ${esc(x.cwd)} · mã ${esc(x.sessionId.slice(0, 8))} · pid ${esc((x.pids || [x.pid]).join(', '))}</div></div>
     <div class="acts">${pbtn}</div>`;
   } else {
     const a = agent(ui.room);
